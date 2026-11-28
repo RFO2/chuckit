@@ -4,57 +4,117 @@
 // RFO2 — It owns no filesystem operation and never stores consent as a preference.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
 
+import AppKit
 import SwiftUI
 
 struct DeletionConfirmationSheet: View {
     let appName: String
+    var appURL: URL? = nil
     let itemCount: Int
+    var totalBytes: Int64 = 0
     var onCancel: () -> Void
     var onDelete: () -> Void
+
     // RFO2 — Use transient State and reset it on appearance. An acknowledgment from a
     // RFO2 — previous operation cannot authorize this selection.
     @State private var reviewedItems = false
     private var itemDescription: String { itemCount == 1 ? "item" : "items" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Label("Review before moving to Trash", systemImage: "exclamationmark.triangle.fill")
-                .font(.title2.bold())
+        VStack(alignment: .leading, spacing: ChuckSpace.m) {
+            // Hero header
+            HStack(spacing: 14) {
+                if let appURL {
+                    Image(nsImage: BundleInspector.icon(for: appURL))
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 44, height: 44)
+                        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+                } else {
+                    Image(systemName: "trash.circle.fill")
+                        .font(.system(size: 38))
+                        .foregroundColor(ChuckItPalette.brandRed)
+                }
 
-            Text("You're about to move \(itemCount) selected \(itemDescription) for \(appName) to Trash.")
-                .font(.body)
-                .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Move \(appName) to Trash?")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundColor(ChuckItPalette.inkPrimary)
+                    HStack(spacing: 6) {
+                        ChuckBadge(
+                            text: "\(itemCount) \(itemDescription)",
+                            tint: ChuckItPalette.brandRed,
+                            background: ChuckItPalette.brandRedSoft
+                        )
+                        if totalBytes > 0 {
+                            ChuckBadge(
+                                text: ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file),
+                                tint: ChuckItPalette.inkSecondary,
+                                background: ChuckItPalette.surfaceMuted
+                            )
+                        }
+                    }
+                }
+            }
 
-            Text(DeletionNotice.instructions)
-                .font(.body)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            // Safety callout card
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(ChuckItPalette.warningAmber)
+                    .padding(.top, 2)
+                Text(DeletionNotice.instructions)
+                    .font(.callout)
+                    .foregroundColor(ChuckItPalette.inkPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(2)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ChuckItPalette.warningAmberSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(ChuckItPalette.warningAmber.opacity(0.22), lineWidth: 1)
+            }
 
-            Toggle("I have reviewed every selected item and unchecked anything I want to keep.", isOn: $reviewedItems)
-                .toggleStyle(.checkbox)
-                .fixedSize(horizontal: false, vertical: true)
+            // Required per-attempt acknowledgment
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("I have reviewed every selected item and unchecked anything I want to keep.", isOn: $reviewedItems)
+                    .toggleStyle(.checkbox)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(ChuckItPalette.inkPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Text("Items remain recoverable until Trash is emptied. Chuckit does not empty Trash.")
-                .font(.callout.bold())
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.uturn.backward.circle.fill")
+                        .font(.caption)
+                        .foregroundColor(ChuckItPalette.successGreen)
+                    Text("Items remain recoverable in macOS Trash. Chuckit never empties Trash.")
+                        .font(.caption)
+                        .foregroundColor(ChuckItPalette.inkSecondary)
+                }
+            }
+            .glassCard(padding: 14)
 
+            // Action buttons
             HStack {
                 Button("Cancel", role: .cancel, action: onCancel)
+                    .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite, compact: true))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 // RFO2 — Check the acknowledgment inside the action as well as disabling the button.
-                // RFO2 — The callback is the boundary between reviewing and starting the Trash operation.
-                Button("Move \(itemCount) \(itemDescription) to Trash", role: .destructive) {
+                Button {
                     guard reviewedItems, itemCount > 0 else { return }
                     onDelete()
+                } label: {
+                    Label("Move \(itemCount) \(itemDescription) to Trash", systemImage: "trash.fill")
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed, compact: true))
                 .disabled(!reviewedItems || itemCount == 0)
             }
+            .padding(.top, 2)
         }
-        .padding(26)
+        .padding(ChuckSpace.l)
         .frame(width: 480)
         .background(ChuckItPalette.surround)
         .preferredColorScheme(.light)

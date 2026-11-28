@@ -4,6 +4,7 @@
 // RFO2 — internal-drive roots. Choosing a scope does not authorize a removal.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
 
+import Darwin
 import Foundation
 
 // RFO2 — The user chooses the search scope before an investigation starts.
@@ -50,6 +51,16 @@ struct ScanLocation {
     // RFO2 — preselection follows this flag, never a "/Library/" substring in the path.
     var isAppData = false
 
+    /// RFO2 — Per-user Darwin cache folder (/var/folders/.../C/), where many apps store large caches.
+    static func darwinUserCacheDirectory() -> URL? {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let length = confstr(_CS_DARWIN_USER_CACHE_DIR, &buffer, buffer.count)
+        guard length > 0, length < buffer.count else { return nil }
+        let path = String(cString: buffer)
+        guard !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath()
+    }
+
     // RFO2 — Only known app/helper/group containers are added as root candidates.
     // RFO2 — Avoid walking every container just because a Library directory is nearby.
     static func appData(for target: AppTarget,
@@ -58,42 +69,109 @@ struct ScanLocation {
                         temporary: URL? = FileManager.default.temporaryDirectory) -> [ScanLocation] {
         // RFO2 — Do not enumerate the whole home, Library, other users, or volumes.
         // RFO2 — Container searches are restricted to identifiers supplied by this app.
-        let drawers = ["Application Support", "Preferences", "Caches", "Logs", "Saved Application State", "LaunchAgents", "LaunchDaemons", "PrivilegedHelperTools"]
-        var roots = drawers.flatMap { drawer in
-            [home.appendingPathComponent("Library/" + drawer), systemLibrary.appendingPathComponent(drawer)]
+        let drawers: [(folder: String, label: String)] = [
+            ("Application Support", "Application Support"),
+            ("Preferences", "Preferences"),
+            ("Caches", "Caches"),
+            ("Logs", "Logs"),
+            ("Saved Application State", "Saved State"),
+            ("LaunchAgents", "Launch Agent"),
+            ("LaunchDaemons", "Launch Daemon"),
+            ("PrivilegedHelperTools", "Privileged Helper"),
+            ("Application Scripts", "App Scripts"),
+            ("PreferencePanes", "Preference Pane"),
+            ("QuickLook", "Quick Look"),
+            ("Internet Plug-Ins", "Plug-In"),
+            ("Services", "Service"),
+            ("Spotlight", "Spotlight Plug-In"),
+            ("Receipts", "Receipt")
+        ]
+        var namedRoots: [(url: URL, label: String)] = drawers.flatMap { drawer in
+            [
+                (home.appendingPathComponent("Library/" + drawer.folder), drawer.label),
+                (systemLibrary.appendingPathComponent(drawer.folder), drawer.label)
+            ]
         }
-        if let temporary { roots.append(temporary.resolvingSymlinksInPath()) }
-        var locations = roots.filter { !ScanExclusions.contains($0) && InternalDrivePolicy.allows($0) && FileManager.default.fileExists(atPath: $0.path) }
-            .map { ScanLocation(description: "App data", url: $0, isAppData: true) }
+        if let temporary {
+            namedRoots.append((temporary.resolvingSymlinksInPath(), "Temporary Files"))
+        }
+        if home.standardizedFileURL == FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL,
+           let darwinCache = darwinUserCacheDirectory() {
+            namedRoots.append((darwinCache, "System Cache"))
+        }
+        var locations = namedRoots
+            .filter { !ScanExclusions.contains($0.url) && InternalDrivePolicy.allows($0.url) && FileManager.default.fileExists(atPath: $0.url.path) }
+            .map { ScanLocation(description: $0.label, url: $0.url, isAppData: true) }
+
         let identifiers = Set([target.bundleIdentifier].compactMap { $0 } + target.helperBundleIdentifiers)
             .filter { !$0.isEmpty && !$0.contains("/") && $0 != "." && $0 != ".." }
         let groups = Set(target.groupIdentifiers)
             .filter { !$0.isEmpty && !$0.contains("/") && $0 != "." && $0 != ".." }
         let library = home.appendingPathComponent("Library")
-        let candidates = identifiers.flatMap { identifier in
-            ["Containers", "HTTPStorages", "WebKit"].map {
-                library.appendingPathComponent($0).appendingPathComponent(identifier)
+        let containerKinds: [(folder: String, label: String)] = [
+            ("Containers", "Container"),
+            ("HTTPStorages", "HTTP Storage"),
+            ("WebKit", "WebKit Data")
+        ]
+        var candidates: [(url: URL, label: String)] = identifiers.flatMap { identifier in
+            containerKinds.map { kind in
+                (library.appendingPathComponent(kind.folder).appendingPathComponent(identifier), kind.label)
+            } + [
+                (library.appendingPathComponent("HTTPStorages").appendingPathComponent(identifier + ".binarycookies"), "HTTP Storage")
+            ]
+        }
+        candidates += groups.map {
+            (library.appendingPathComponent("Group Containers").appendingPathComponent($0), "Group Container")
+        }
+        // RFO2 — Modern macOS also creates UUID-named sandbox containers identified by
+        // RFO2 — .com.apple.containermanagerd.metadata.plist. Probe only when allowed
+        // RFO2 — and add ONLY the specific matching container root (never unrelated containers).
+        let containersDir = library.appendingPathComponent("Containers")
+        if !PrivacyGuard.blocks(containersDir),
+           InternalDrivePolicy.allows(containersDir),
+           let entries = try? FileManager.default.contentsOfDirectory(at: containersDir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: []) {
+            for entry in entries {
+                guard !identifiers.contains(entry.lastPathComponent),
+                      (try? entry.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true,
+                      MatchEngine.evidence(at: entry, target: target)?.confidence == .verified else { continue }
+                candidates.append((entry, "Container"))
             }
-        } + groups.map { library.appendingPathComponent("Group Containers").appendingPathComponent($0) }
-        locations += candidates.filter { !ScanExclusions.contains($0) && InternalDrivePolicy.allows($0) && FileManager.default.fileExists(atPath: $0.path) }
-            .map { ScanLocation(description: "App data", url: $0, includesRootCandidate: true, isAppData: true) }
+        }
+        locations += candidates
+            .filter { !ScanExclusions.contains($0.url) && InternalDrivePolicy.allows($0.url) && FileManager.default.fileExists(atPath: $0.url.path) }
+            .map { ScanLocation(description: $0.label, url: $0.url, includesRootCandidate: true, isAppData: true) }
         return locations
     }
 
-    // RFO2 — Every candidate root must pass the startup-volume policy.
-    // RFO2 — Traversal also checks each entry, because a mount can exist below an allowed root.
+    // RFO2 — Deep app-data scan roots aligned with ProtectedLocations: covers extended
+    // RFO2 — Library folders, dotfiles/config, /Users/Shared, /usr/local, /opt and temp caches
+    // RFO2 — on the internal startup drive without walking protected personal folders or other users.
     static var all: [ScanLocation] {
         let fm = FileManager.default, home = fm.homeDirectoryForCurrentUser
-        // RFO2 — Search only the internal startup drive, including readable user folders.
-        // RFO2 — External, network and additional mounted volumes are never added.
-        var roots = [home, URL(fileURLWithPath: "/Library"), URL(fileURLWithPath: "/Applications"),
-                     URL(fileURLWithPath: "/Users/Shared"), URL(fileURLWithPath: "/usr/local"),
-                     URL(fileURLWithPath: "/opt"), URL(fileURLWithPath: "/private/var/folders")]
-        if InternalDrivePolicy.allows(URL(fileURLWithPath: "/Users")),
-           let users = try? fm.contentsOfDirectory(at: URL(fileURLWithPath: "/Users"), includingPropertiesForKeys: [.isDirectoryKey]) {
-            roots += users.filter { $0 != home && $0.lastPathComponent != "Shared" }
+        var namedRoots: [(url: URL, label: String, includesRoot: Bool)] = [
+            (home.appendingPathComponent("Library"), "User Library", false),
+            (URL(fileURLWithPath: "/Library"), "System Library", false),
+            (home.appendingPathComponent("Applications"), "User Applications", false),
+            (URL(fileURLWithPath: "/Applications"), "Applications", false),
+            (URL(fileURLWithPath: "/Users/Shared"), "Shared Data", false),
+            (URL(fileURLWithPath: "/usr/local"), "CLI & Local", false),
+            (URL(fileURLWithPath: "/opt"), "CLI & Local", false),
+            (URL(fileURLWithPath: "/private/var/folders"), "Temporary Cache", false),
+            (home.appendingPathComponent(".config"), "Config & Dotfiles", false),
+            (home.appendingPathComponent(".local"), "Config & Dotfiles", false)
+        ]
+        // RFO2 — Hidden per-app dotfiles/folders directly in ~ (e.g. ~/.spotify), skipping protected credential stores.
+        let excludedDotNames = Set(ProtectedLocations.sensitiveFolders.filter { $0.hasPrefix(".") })
+        if let homeEntries = try? fm.contentsOfDirectory(at: home, includingPropertiesForKeys: [.isSymbolicLinkKey], options: []) {
+            for entry in homeEntries {
+                let name = entry.lastPathComponent
+                guard name.hasPrefix("."), name.count > 1, !excludedDotNames.contains(name) else { continue }
+                namedRoots.append((entry, "Config & Dotfiles", true))
+            }
         }
-        return roots.filter { !ScanExclusions.contains($0) && InternalDrivePolicy.allows($0) && fm.fileExists(atPath: $0.path) }.map { ScanLocation(description: $0.path, url: $0) }
+        return namedRoots
+            .filter { !ScanExclusions.contains($0.url) && InternalDrivePolicy.allows($0.url) && fm.fileExists(atPath: $0.url.path) }
+            .map { ScanLocation(description: $0.label, url: $0.url, includesRootCandidate: $0.includesRoot, isAppData: false) }
     }
 }
 

@@ -41,6 +41,8 @@ struct AppTarget: Identifiable, Hashable {
 
     var groupIdentifiers: [String] = []
     var helperBundleIdentifiers: [String] = []
+    /// RFO2 — Display version from Info.plist (CFBundleShortVersionString / CFBundleVersion).
+    var version: String? = nil
 
     /// RFO2 — The names this app might have used while scattering files.
     /// RFO2 — the set removes identical strings. MatchEngine compares
@@ -52,6 +54,15 @@ struct AppTarget: Identifiable, Hashable {
         // RFO2 — the wrong thing. The match engine only uses what we know.
         return Array(Set(variants))
     }
+}
+
+/// RFO2 — Classifies how strongly a discovered candidate is tied to the target app.
+enum MatchConfidence: String, Hashable, Sendable {
+    case application = "Application"
+    case verified = "Verified"
+    case exactName = "Exact App Name"
+    case sharedGroup = "Shared Group"
+    case nameMatch = "Name Match"
 }
 
 /// RFO2 — One file or folder we believe belongs to the target app. Belief, not
@@ -76,6 +87,7 @@ struct RelatedFile: Identifiable, Hashable {
     /// RFO2 — and scope. The user can change it before any move is attempted.
     var isSelected: Bool = true
     var evidence: String = "App-specific file"
+    var confidence: MatchConfidence = .verified
 
     var displayName: String { url.lastPathComponent }
 
@@ -92,8 +104,14 @@ struct ScanResult {
     let target: AppTarget
     let files: [RelatedFile]
     var warnings: [String] = []
+    var limitedByFullDiskAccess: Bool = false
+    var wasCancelled: Bool = false
 
     var selectedFiles: [RelatedFile] { files.filter(\.isSelected) }
+
+    var totalBytes: Int64 {
+        files.reduce(0) { $0 + $1.sizeBytes }
+    }
 
     var totalSelectedBytes: Int64 {
         selectedFiles.reduce(0) { $0 + $1.sizeBytes }

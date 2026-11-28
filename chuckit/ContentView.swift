@@ -4,29 +4,17 @@
 // RFO2 — and Trash work. Phase keeps the state needed by the currently visible screen.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
 
-// RFO2 — original design notes
-// RFO2 — The hallway between the three rooms. chuckit is a tiny state machine:
-//
-// RFO2 — drop → scanning → review → deleting → done
-// RFO2 — ↘ (user goes back) drop
-//
-// RFO2 — One enum, one switch. Every screen is dumb about the others — DropView
-// RFO2 — doesn't know ReviewView exists, and that's why this file is the only
-// RFO2 — place allowed to know the whole story.
-//
-
+import AppKit
 import Combine
 import SwiftUI
 
 /// RFO2 — Where the user is in the story.
-// RFO2 — Each phase carries only the data its screen needs. Returning to drop creates
-// RFO2 — a new investigation; review selections belong to their own result snapshot.
 private enum Phase {
     case drop
-    case scanning(AppTarget)
-    case review(ScanResult)
-    case deleting(targetName: String, progress: DeleteProgressBridge)
-    case done(targetName: String, trashed: Int, failed: [DeletionService.Failure], trashedBytes: Int64, notices: [String], restorable: [URL: URL])
+    case scanning(AppTarget, ScanScope)
+    case review(ScanResult, ScanScope)
+    case deleting(target: AppTarget, progress: DeleteProgressBridge)
+    case done(target: AppTarget, trashed: [RelatedFile], failed: [DeletionService.Failure], trashedBytes: Int64, notices: [String], restorable: [URL: URL])
 }
 
 private extension Phase {
@@ -43,25 +31,25 @@ private extension Phase {
 }
 
 /// RFO2 — A tiny bridge so the detached deletion engine can report progress.
-/// @MainActor-isolated (and therefore Sendable): the engine can hold it
-/// RFO2 — across isolation domains, and every `set` hops home to the UI thread.
 @MainActor
 final class DeleteProgressBridge: ObservableObject {
     @Published var value: Double = 0
+    @Published var status: String = "Preparing selected items…"
 
-    /// RFO2 — Called from the deletion engine (any thread). The @MainActor
-    /// RFO2 — isolation hops it to the main thread, where the @Published
-    /// RFO2 — property — and the UI — live.
-    func set(_ newValue: Double) {
+    func set(_ newValue: Double, status newStatus: String? = nil) {
         value = newValue
+        if let newStatus { status = newStatus }
     }
 }
 
 struct ContentView: View {
+    static let showHistoryNotification = Notification.Name("chuckitShowHistory")
+
     @State private var phase: Phase = .drop
     @State private var invalidAppMessage: String?
     @State private var investigation: Task<Void, Never>?
     @State private var showingAccessFromMenu = false
+    @State private var showingHistory = false
     @StateObject private var scanner = RelatedFileScanner()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -77,30 +65,28 @@ struct ContentView: View {
                     investigate(appURL, scope: scope)
                 }
 
-            case .scanning(let target):
-                VStack {
-                    ScanProgressView(target: target, scanner: scanner)
-                    Button("Cancel scan") {
-                        scanner.cancel()
-                        investigation?.cancel()
-                        phase = .drop
-                    }.padding(.bottom, 20)
+            case .scanning(let target, _):
+                ScanProgressView(target: target, scanner: scanner) {
+                    scanner.cancel()
+                    investigation?.cancel()
+                    phase = .drop
                 }
 
-            case .review(let result):
+            case .review(let result, let scope):
                 ReviewView(
                     result: result,
                     onChuck: { selected in chuck(result: result, selected: selected) },
-                    onBack: { phase = .drop }
+                    onBack: { phase = .drop },
+                    onRescan: { investigate(result.target.url, scope: scope) }
                 )
 
-            case .deleting(let name, let bridge):
-                DeleteProgressView(targetName: name, bridge: bridge)
+            case .deleting(let target, let bridge):
+                DeleteProgressView(target: target, bridge: bridge)
 
-            case .done(let name, let trashed, let failed, let movedBytes, let notices, let restorable):
+            case .done(let target, let trashed, let failed, let movedBytes, let notices, let restorable):
                 DoneView(
-                    targetName: name,
-                    trashedCount: trashed,
+                    target: target,
+                    trashed: trashed,
                     failed: failed,
                     trashedBytes: movedBytes,
                     notices: notices,
@@ -111,39 +97,37 @@ struct ContentView: View {
         }
         .transition(screenTransition)
         .animation(reduceMotion ? ChuckMotion.fade : ChuckMotion.screen, value: phase.key)
-        .frame(minWidth: 520, minHeight: 640)
+        .frame(minWidth: 560, idealWidth: 620, minHeight: 650, idealHeight: 700)
         .background(ChuckItPalette.surround)
         .preferredColorScheme(.light)
         .alert("Cannot uninstall this item", isPresented: Binding(get: { invalidAppMessage != nil }, set: { if !$0 { invalidAppMessage = nil } })) {
             Button("OK") { invalidAppMessage = nil }
         } message: { Text(invalidAppMessage ?? "") }
-        // RFO2 — The wordmark rides in the title bar: black chuck, red it,
-        // RFO2 — centered like a proper Mac app.
         .toolbar {
             ToolbarItem(placement: .principal) {
-                ChuckItWordmark(size: 15, weight: .bold)
+                ChuckItWordmark(size: 16, weight: .bold)
             }
             .sharedBackgroundVisibility(.hidden)
         }
         .toolbarBackground(ChuckItPalette.titlebar, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        // RFO2 — Remove the system title item at the SwiftUI level so transitions
-        // RFO2 — cannot restore a second label beside the custom wordmark.
         .toolbar(removing: .title)
         .sheet(isPresented: $showingAccessFromMenu) {
             FullDiskAccessOnboarding { _ in showingAccessFromMenu = false }
         }
+        .sheet(isPresented: $showingHistory) {
+            ChuckHistorySheet()
+        }
         .onReceive(NotificationCenter.default.publisher(for: FullDiskAccess.showNotification)) { _ in
             showingAccessFromMenu = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Self.showHistoryNotification)) { _ in
+            showingHistory = true
         }
     }
 
     // MARK: - The story beats
 
-    /// RFO2 — An app was dropped. Identify the suspect, then start the scan.
-    // RFO2 — Validate and inspect the bundle before starting asynchronous scanning.
-    // RFO2 — Cancellation is checked before presenting a result. DropView admits one app per
-    // RFO2 — drop and only exists in the drop phase, so investigations cannot overlap.
     private func investigate(_ appURL: URL, scope: ScanScope) {
         guard let target = BundleInspector.inspect(appURL: appURL) else {
             invalidAppMessage = RemovalPolicy.rejectionReason(for: appURL)
@@ -153,35 +137,41 @@ struct ContentView: View {
         }
         FullDiskAccess.prepareScan()
         let limited = PrivacyGuard.isActive
-        phase = .scanning(target)
+        phase = .scanning(target, scope)
+        investigation?.cancel()
         investigation = Task { @MainActor in
             var result = await scanner.scan(target: target, scope: scope)
             if limited {
-                result.warnings.insert("Full Disk Access is off, so protected folders were skipped. Choose Grant Full Disk Access… in the chuckit menu to search everywhere.", at: 0)
+                result.limitedByFullDiskAccess = true
+                result.warnings.insert("Full Disk Access is off, so protected app containers were skipped. Enable it to scan everywhere without prompts.", at: 0)
             }
             guard !Task.isCancelled else { return }
-            phase = .review(result)
+            phase = .review(result, scope)
         }
     }
 
-    /// RFO2 — The user reviewed the evidence and pulled the trigger.
-    /// RFO2 — We move to the deleting room first so there's a progress bar to
-    /// RFO2 — watch — then the engine reports back when it's done.
-    // RFO2 — The confirmed selection becomes the deletion service input. Report only the
-    // RFO2 — bytes associated with confirmed Trash moves, never reclaimed disk capacity.
     private func chuck(result: ScanResult, selected: [RelatedFile]) {
-        let name = result.target.name
+        let target = result.target
         let bridge = DeleteProgressBridge()
-        phase = .deleting(targetName: name, progress: bridge)
+        phase = .deleting(target: target, progress: bridge)
         Task {
             let outcome = await DeletionService.chuck(
                 selected,
-                target: result.target,
+                target: target,
                 progress: { value in
-                    Task { await bridge.set(value) }
+                    let statusText: String
+                    if value < 0.2 {
+                        statusText = "Checking running processes for \(target.name)…"
+                    } else if value < 0.7 {
+                        statusText = "Moving reviewed leftovers to Trash…"
+                    } else if value < 1.0 {
+                        statusText = "Moving \(target.name) to Trash…"
+                    } else {
+                        statusText = "Verifying Trash receipts…"
+                    }
+                    Task { await bridge.set(value, status: statusText) }
                 },
                 confirmForceQuit: { names in
-                    // RFO2 — The app ignored a polite quit (often an unsaved-changes dialog).
                     let alert = NSAlert()
                     alert.messageText = "\(names.joined(separator: ", ")) is still running."
                     alert.informativeText = "It didn't quit within 10 seconds. Force quitting discards any unsaved changes."
@@ -190,12 +180,11 @@ struct ContentView: View {
                     return alert.runModal() == .alertFirstButtonReturn
                 }
             )
-            // RFO2 — Report only confirmed moves. Trashed bytes have not been freed.
             let movedBytes = outcome.trashed.reduce(0) { $0 + $1.sizeBytes }
             await MainActor.run {
                 phase = .done(
-                    targetName: name,
-                    trashed: outcome.trashed.count,
+                    target: target,
+                    trashed: outcome.trashed,
                     failed: outcome.failed,
                     trashedBytes: movedBytes,
                     notices: outcome.notices,
@@ -208,72 +197,143 @@ struct ContentView: View {
 
 // MARK: - The scanning room
 
-/// RFO2 — The in-between screen: the can, a progress bar, and an honest account
-/// RFO2 — of which drawer we're currently opening. A frozen UI during a scan
-/// RFO2 — feels broken; a narrated one feels fast.
 private struct ScanProgressView: View {
     let target: AppTarget
     @ObservedObject var scanner: RelatedFileScanner
+    var onCancel: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: ChuckSpace.l) {
             Spacer()
-            ChuckItSearchingCan()
-            Text("Investigating \(target.name)…")
-                .font(.headline)
-            ProgressView()
-                .frame(width: 280)
-            Text(scanner.statusMessage)
-                .lineLimit(2).truncationMode(.middle)
-                .font(.caption)
-                .foregroundColor(.secondary)
+
+            VStack(spacing: ChuckSpace.m) {
+                ChuckItSearchingCan()
+
+                HStack(spacing: 10) {
+                    Image(nsImage: BundleInspector.icon(for: target.url))
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 28, height: 28)
+                        .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
+                    Text("Investigating \(target.name)…")
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .foregroundColor(ChuckItPalette.inkPrimary)
+                }
+
+                VStack(spacing: 10) {
+                    ProgressView(value: scanner.progress)
+                        .progressViewStyle(.linear)
+                        .tint(ChuckItPalette.mascotBlue)
+                        .frame(width: 300)
+
+                    HStack(spacing: 8) {
+                        ChuckBadge(
+                            text: scanner.currentDrawer,
+                            icon: "folder.fill",
+                            tint: ChuckItPalette.mascotBlue,
+                            background: ChuckItPalette.mascotBlueSoft
+                        )
+                        ChuckBadge(
+                            text: "\(scanner.foundCount) \(scanner.foundCount == 1 ? "item" : "items")",
+                            tint: ChuckItPalette.inkSecondary,
+                            background: ChuckItPalette.surfaceMuted
+                        )
+                        if scanner.foundBytes > 0 {
+                            ChuckBadge(
+                                text: ByteCountFormatter.string(fromByteCount: scanner.foundBytes, countStyle: .file),
+                                tint: ChuckItPalette.inkSecondary,
+                                background: ChuckItPalette.surfaceMuted
+                            )
+                        }
+                    }
+
+                    Text(scanner.statusMessage)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .font(.caption)
+                        .foregroundColor(ChuckItPalette.inkTertiary)
+                        .frame(maxWidth: 340)
+                }
+            }
+            .padding(.horizontal, 36)
+            .padding(.vertical, 32)
+            .glassCard(padding: 0, cornerRadius: 24)
+
+            Button("Cancel Scan", action: onCancel)
+                .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite, compact: true))
+                .keyboardShortcut(.cancelAction)
+
             Spacer()
         }
-        .padding(40)
+        .padding(ChuckSpace.l)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 // MARK: - Moving to Trash
 
-/// RFO2 — Items are moved to Trash while the user watches progress.
 private struct DeleteProgressView: View {
-    let targetName: String
+    let target: AppTarget
     @ObservedObject var bridge: DeleteProgressBridge
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: ChuckSpace.l) {
             Spacer()
-            ChuckItSearchingCan()
-            Text("Moving \(targetName) to Trash…")
-                .font(.headline)
-            ProgressView(value: bridge.value)
-                .frame(width: 280)
-            Text("macOS may ask for an administrator password.")
-                .font(.caption)
-                .foregroundColor(.secondary)
+
+            VStack(spacing: ChuckSpace.m) {
+                ChuckItSearchingCan()
+
+                HStack(spacing: 10) {
+                    Image(nsImage: BundleInspector.icon(for: target.url))
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 28, height: 28)
+                        .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
+                    Text("Moving \(target.name) to Trash…")
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .foregroundColor(ChuckItPalette.inkPrimary)
+                }
+
+                VStack(spacing: 10) {
+                    ProgressView(value: bridge.value)
+                        .progressViewStyle(.linear)
+                        .tint(ChuckItPalette.brandRed)
+                        .frame(width: 300)
+
+                    Text(bridge.status)
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(ChuckItPalette.inkSecondary)
+
+                    Text("macOS may ask for an administrator password for protected items.")
+                        .font(.caption2)
+                        .foregroundColor(ChuckItPalette.inkTertiary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 36)
+            .padding(.vertical, 32)
+            .glassCard(padding: 0, cornerRadius: 24)
+
             Spacer()
         }
-        .padding(40)
+        .padding(ChuckSpace.l)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 // MARK: - The aftermath
 
-/// RFO2 — The deed is done. We report exactly what happened — how many files,
-/// RFO2 — how much space, and anything that survived, WITH the reason. "Couldn't
-/// RFO2 — delete" without a why is a shrug; a reason is accountability. Honesty
-/// RFO2 — here is what earns the next launch.
-// RFO2 — The final screen reports both successful moves and per-item failures.
-// RFO2 — It is an operation receipt, not a claim that every possible leftover was found.
 private struct DoneView: View {
-    let targetName: String
-    let trashedCount: Int
+    let target: AppTarget
+    let trashed: [RelatedFile]
     let failed: [DeletionService.Failure]
     let trashedBytes: Int64
     let notices: [String]
     let restorable: [URL: URL]
     let onAgain: () -> Void
+
     @State private var showingPermissionHelp = false
+    @State private var showMovedItems = false
     @State private var undoMessage: String?
     @State private var undoFailures: [(url: URL, reason: String)] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -284,13 +344,14 @@ private struct DoneView: View {
     @State private var undoIcon: NSImage?
     @State private var iconOut = false
 
-    /// RFO2 — The chucked app's Trash location, for the undo fly-out icon.
+    private var trashedCount: Int { trashed.count }
+
     private var trashedAppURL: URL? {
         restorable.first { $0.key.pathExtension.lowercased() == "app" }?.value
     }
 
     private var can: some View {
-        ChuckCanFigure(width: 64, lidOpen: lidOpen)
+        ChuckCanFigure(width: 66, lidOpen: lidOpen)
             .keyframeAnimator(initialValue: 0.0, trigger: wobble) { content, angle in
                 content.rotationEffect(.degrees(angle), anchor: .bottom)
             } keyframes: { _ in
@@ -308,10 +369,9 @@ private struct DoneView: View {
                         .opacity(iconOut ? 1 : 0)
                 }
             }
-            .padding(.top, 8)
+            .padding(.top, 4)
     }
 
-    /// RFO2 — Reverse of the drop: lid opens and the app flies back out.
     private func undo() {
         undoIcon = trashedAppURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
         let result = DeletionService.restore(restorable)
@@ -335,104 +395,202 @@ private struct DoneView: View {
         }
     }
 
-    private var needsPermissionHelp: Bool {
-        failed.contains { $0.permissionHelp != nil }
-    }
-    private var needsFinderAuthorization: Bool {
-        failed.contains { $0.permissionHelp == .finderAutomation }
-    }
-    private var hasBlockedApplication: Bool {
-        failed.contains { $0.permissionHelp == .application }
-    }
+    private var needsPermissionHelp: Bool { failed.contains { $0.permissionHelp != nil } }
+    private var needsFinderAuthorization: Bool { failed.contains { $0.permissionHelp == .finderAutomation } }
+    private var hasBlockedApplication: Bool { failed.contains { $0.permissionHelp == .application } }
 
     var body: some View {
-        VStack(spacing: ChuckSpace.m) {
-            Spacer()
-            can
-            // RFO2 — One hero: the size now sitting in Trash.
-            VStack(spacing: 4) {
-                RollingBytes(bytes: shownBytes)
-                Text("in Trash")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            HStack(spacing: ChuckSpace.xs) {
-                Image(systemName: failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundColor(failed.isEmpty ? .green : .orange)
-                Text(failed.isEmpty ? "Selected items moved to Trash." : "\(targetName) didn't go quietly.")
-                    .bold()
-            }
-            .font(.title3)
-            VStack(spacing: 4) {
-                Text("\(trashedCount) items moved to Trash")
-                Text("Open Trash in the Dock to recover items. Moving items to Trash does not free disk space.")
-                    .multilineTextAlignment(.center)
-            }
-            .font(.caption)
-            .foregroundColor(.secondary)
-            if needsPermissionHelp {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Check removal permissions").font(.headline)
-                    Text(needsFinderAuthorization ? "Allow Chuckit to control Finder so Finder can move your reviewed items to Trash and handle administrator prompts." : hasBlockedApplication ? "Removing apps may require App Management permission or an administrator. Full Disk Access alone does not resolve every restriction." : "macOS denied a move. Check file permissions and access to the selected app data.")
-                        .font(.subheadline)
+        ScrollView {
+            VStack(spacing: ChuckSpace.m) {
+                // Hero Receipt Card
+                VStack(spacing: ChuckSpace.s) {
+                    can
+
+                    VStack(spacing: 3) {
+                        RollingBytes(bytes: shownBytes)
+                        Text("moved to Trash")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(ChuckItPalette.inkSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+
+                    HStack(spacing: 7) {
+                        Image(systemName: failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundColor(failed.isEmpty ? ChuckItPalette.successGreen : ChuckItPalette.warningAmber)
+                        Text(failed.isEmpty ? "\(target.name) moved cleanly to Trash." : "\(target.name) didn't go quietly.")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundColor(ChuckItPalette.inkPrimary)
+                    }
+                    .padding(.top, 2)
+
+                    Text("\(trashedCount) \(trashedCount == 1 ? "item" : "items") moved to recoverable Trash. Empty Trash in the Dock when you're ready to reclaim disk space.")
+                        .font(.caption)
+                        .foregroundColor(ChuckItPalette.inkSecondary)
+                        .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Show Permission Instructions…") { showingPermissionHelp = true }
-                        .buttonStyle(.borderedProminent).tint(.red)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard()
-            }
-            if !failed.isEmpty {
-                // RFO2 — Every survivor gets named WITH its reason. No shrugs.
-                ScrollView { VStack(alignment: .leading, spacing: 4) {
-                    Text("Couldn't move to Trash:")
-                        .font(.caption).bold()
-                    ForEach(failed, id: \.file.id) { failure in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("• \(failure.file.displayName)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Text(failure.file.url.path).font(.caption2).textSelection(.enabled)
-                            Text(failure.reason)
-                                .textSelection(.enabled)
-                                .font(.caption2)
-                                .foregroundColor(.secondary.opacity(0.8))
-                            Button("Show item in Finder") {
-                                NSWorkspace.shared.activateFileViewerSelecting([failure.file.url])
-                            }.buttonStyle(.link).font(.caption)
+
+                    if !trashed.isEmpty {
+                        Divider().overlay(ChuckItPalette.hairline).padding(.vertical, 4)
+                        DisclosureGroup(isExpanded: $showMovedItems) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(trashed) { item in
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.caption2)
+                                            .foregroundColor(ChuckItPalette.successGreen)
+                                        Text(item.displayName)
+                                            .font(.caption.weight(.medium))
+                                            .foregroundColor(ChuckItPalette.inkPrimary)
+                                            .lineLimit(1)
+                                        ChuckBadge(
+                                            text: item.locationDescription,
+                                            tint: ChuckItPalette.inkSecondary,
+                                            background: ChuckItPalette.surfaceMuted
+                                        )
+                                        Spacer()
+                                        Text(item.formattedSize)
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundColor(ChuckItPalette.inkTertiary)
+                                    }
+                                }
+                            }
+                            .padding(.top, 6)
+                        } label: {
+                            Text("Receipt (\(trashedCount) \(trashedCount == 1 ? "item" : "items"))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(ChuckItPalette.inkSecondary)
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(maxHeight: 220).glassCard(padding: ChuckSpace.s)
-            }
-            if !notices.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(notices, id: \.self) { notice in
-                        Text("• " + notice).font(.caption2).foregroundColor(.secondary).textSelection(.enabled)
+                .frame(maxWidth: .infinity)
+                .glassCard(padding: ChuckSpace.l, cornerRadius: 22)
+
+                // Permission Help Card (if needed)
+                if needsPermissionHelp {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "hand.raised.shield.fill")
+                                .foregroundColor(ChuckItPalette.warningAmber)
+                            Text("Check removal permissions")
+                                .font(.subheadline.bold())
+                                .foregroundColor(ChuckItPalette.inkPrimary)
+                        }
+                        Text(needsFinderAuthorization
+                             ? "Allow chuckit to control Finder so Finder can move your reviewed items to Trash and handle administrator prompts."
+                             : hasBlockedApplication
+                                ? "Removing apps may require App Management permission or an administrator."
+                                : "macOS denied a move. Check file permissions and access to the selected app data.")
+                            .font(.caption)
+                            .foregroundColor(ChuckItPalette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Open Permission Instructions…") { showingPermissionHelp = true }
+                            .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed, compact: true))
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassCard(padding: ChuckSpace.m)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassCard(padding: ChuckSpace.s)
-            }
-            if let undoMessage {
-                Text(undoMessage).font(.caption).foregroundColor(.secondary)
-                ForEach(undoFailures, id: \.url) { failure in
-                    Text("• \(failure.url.path): \(failure.reason)").font(.caption2).foregroundColor(.secondary).textSelection(.enabled)
+
+                // Failures Card
+                if !failed.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Couldn't move to Trash (\(failed.count))")
+                            .font(.caption.bold())
+                            .foregroundColor(ChuckItPalette.brandRed)
+                        ForEach(failed, id: \.file.id) { failure in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(failure.file.displayName)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(ChuckItPalette.inkPrimary)
+                                    Spacer()
+                                    Button("Show in Finder") {
+                                        NSWorkspace.shared.activateFileViewerSelecting([failure.file.url])
+                                    }
+                                    .buttonStyle(.link)
+                                    .font(.caption2.weight(.medium))
+                                }
+                                Text(failure.file.url.path)
+                                    .font(.caption2)
+                                    .foregroundColor(ChuckItPalette.inkTertiary)
+                                    .textSelection(.enabled)
+                                Text(failure.reason)
+                                    .font(.caption2)
+                                    .foregroundColor(ChuckItPalette.inkSecondary)
+                                    .textSelection(.enabled)
+                            }
+                            if failure.file.id != failed.last?.file.id {
+                                Divider().overlay(ChuckItPalette.hairline)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassCard(padding: ChuckSpace.m)
                 }
-            } else if !restorable.isEmpty {
-                // RFO2 — One-click undo for this chuck only; items go back to where they were.
-                Button("Undo last chuck", action: undo).buttonStyle(.link)
+
+                // Non-blocking notices
+                if !notices.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(notices, id: \.self) { notice in
+                            Text("• " + notice)
+                                .font(.caption2)
+                                .foregroundColor(ChuckItPalette.inkSecondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassCard(padding: ChuckSpace.s)
+                }
+
+                // Undo result or actions
+                if let undoMessage {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Image(systemName: undoFailures.isEmpty ? "arrow.uturn.backward.circle.fill" : "exclamationmark.circle.fill")
+                                .foregroundColor(undoFailures.isEmpty ? ChuckItPalette.successGreen : ChuckItPalette.warningAmber)
+                            Text(undoMessage)
+                                .font(.caption.weight(.medium))
+                                .foregroundColor(ChuckItPalette.inkPrimary)
+                        }
+                        ForEach(undoFailures, id: \.url) { failure in
+                            Text("• \(failure.url.path): \(failure.reason)")
+                                .font(.caption2)
+                                .foregroundColor(ChuckItPalette.inkSecondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .glassCard(padding: ChuckSpace.s)
+                }
+
+                // Action buttons
+                HStack(spacing: ChuckSpace.s) {
+                    if undoMessage == nil && !restorable.isEmpty {
+                        Button {
+                            undo()
+                        } label: {
+                            Label("Undo Last Chuck", systemImage: "arrow.uturn.backward")
+                        }
+                        .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite))
+                    }
+
+                    Button {
+                        let trashURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
+                        NSWorkspace.shared.open(trashURL)
+                    } label: {
+                        Label("Open Trash", systemImage: "trash")
+                    }
+                    .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite))
+
+                    Button(action: onAgain) {
+                        Label("Chuck Another App", systemImage: "plus")
+                    }
+                    .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
+                }
+                .padding(.top, ChuckSpace.xs)
             }
-            Button("Chuck another app", action: onAgain)
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .padding(.top, ChuckSpace.s)
-            Spacer()
+            .padding(.horizontal, ChuckSpace.l)
+            .padding(.vertical, ChuckSpace.l)
         }
-        .padding(.horizontal, ChuckSpace.l * 1.5)
-        .padding(.vertical, ChuckSpace.l)
         .onAppear {
             guard !reduceMotion else { shownBytes = Double(trashedBytes); return }
             withAnimation(ChuckMotion.roll.delay(0.15)) { shownBytes = Double(trashedBytes) }
@@ -444,6 +602,88 @@ private struct DoneView: View {
         }
         .sheet(isPresented: $showingPermissionHelp) {
             RemovalPermissionSetup(forApplication: hasBlockedApplication, forFinder: needsFinderAuthorization)
+        }
+    }
+}
+
+// MARK: - Local Chuck History Viewer
+
+private struct ChuckHistorySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var logText = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ChuckSpace.m) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Chuck History")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundColor(ChuckItPalette.inkPrimary)
+                    Text(ChuckHistory.logURL.path)
+                        .font(.caption2)
+                        .foregroundColor(ChuckItPalette.inkTertiary)
+                }
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(ChuckItPalette.inkSecondary)
+                        .frame(width: 26, height: 26)
+                        .background(ChuckItPalette.surfaceMuted, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+            }
+
+            Group {
+                if logText.isEmpty {
+                    VStack(spacing: ChuckSpace.xs) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 26))
+                            .foregroundColor(ChuckItPalette.inkTertiary)
+                        Text("No uninstall history recorded yet.")
+                            .font(.subheadline)
+                            .foregroundColor(ChuckItPalette.inkSecondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        Text(logText)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundColor(ChuckItPalette.inkPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(12)
+                    }
+                }
+            }
+            .frame(height: 320)
+            .glassCard(padding: 0)
+
+            HStack {
+                Button {
+                    if FileManager.default.fileExists(atPath: ChuckHistory.logURL.path) {
+                        NSWorkspace.shared.activateFileViewerSelecting([ChuckHistory.logURL])
+                    } else {
+                        NSWorkspace.shared.open(ChuckHistory.logURL.deletingLastPathComponent())
+                    }
+                } label: {
+                    Label("Reveal Log in Finder", systemImage: "folder")
+                }
+                .buttonStyle(ChuckPillButtonStyle(variant: .subtle, compact: true))
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(ChuckPillButtonStyle(variant: .primaryBlue, compact: true))
+            }
+        }
+        .padding(ChuckSpace.l)
+        .frame(width: 540)
+        .background(ChuckItPalette.surround)
+        .preferredColorScheme(.light)
+        .onAppear {
+            logText = (try? String(contentsOf: ChuckHistory.logURL, encoding: .utf8)) ?? ""
         }
     }
 }

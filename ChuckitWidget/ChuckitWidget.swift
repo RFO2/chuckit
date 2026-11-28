@@ -24,18 +24,30 @@ struct ChuckitWidgetProvider: TimelineProvider {
 
 struct ChuckitWidgetView: View {
     var body: some View {
-        Image("ChuckWidgetMascot")
-            .resizable()
-            .widgetAccentedRenderingMode(.fullColor)
-            .scaledToFit()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel("Open Chuckit")
-            // RFO2 — macOS routes this URL using the main app's ChuckitInfo.plist.
-            // RFO2 — ChuckItApp accepts the open route and activates its window.
-            .widgetURL(URL(string: "chuckit://open"))
-            .containerBackground(for: .widget) {
-                Color(red: 0.90, green: 0.90, blue: 0.90)
-            }
+        ZStack {
+            Image("ChuckWidgetMascot")
+                .resizable()
+                .widgetAccentedRenderingMode(.fullColor)
+                .scaledToFit()
+                .padding(10)
+                .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityLabel("Open Chuckit")
+        // RFO2 — macOS routes this URL using the main app's ChuckitInfo.plist.
+        // RFO2 — ChuckItApp accepts the open route and activates its window.
+        .widgetURL(URL(string: "chuckit://open"))
+        .containerBackground(for: .widget) {
+            RadialGradient(
+                colors: [
+                    Color.white,
+                    Color(red: 0.945, green: 0.955, blue: 0.972)
+                ],
+                center: .center,
+                startRadius: 10,
+                endRadius: 110
+            )
+        }
     }
 }
 

@@ -10,22 +10,68 @@ enum MatchEngine {
     struct Evidence {
         let reason: String
         let selected: Bool
+        let confidence: MatchConfidence
     }
 
-    /// RFO2 — Extensions an app commonly appends to its own identifier ("com.foo.app.plist").
-    static let knownIdentifierSuffixes: Set<String> = ["plist", "savedstate", "binarycookies", "helper", "lockfile", "lock",
-        "log", "logs", "db", "sqlite", "sqlite-wal", "sqlite-shm", "wal", "shm", "json", "xml", "txt", "cache", "dat",
-        "crash", "ips", "diag", "sfl2", "sfl3", "tmp", "bak", "backup", "list", "settings", "storedata", "cookies", "data"]
+    /// RFO2 — Extensions and standard helper suffixes an app commonly appends to its own identifier.
+    static let knownIdentifierSuffixes: Set<String> = [
+        "plist", "savedstate", "binarycookies", "helper", "lockfile", "lock",
+        "log", "logs", "db", "sqlite", "sqlite-wal", "sqlite-shm", "wal", "shm",
+        "json", "xml", "txt", "cache", "dat", "crash", "ips", "diag", "sfl2", "sfl3",
+        "tmp", "bak", "backup", "list", "settings", "storedata", "cookies", "data",
+        "lssharedfilelist", "shipit", "updater", "autoupdate", "loginitem", "launcher",
+        "agent", "daemon", "service", "xpc", "renderer", "gpu", "plugin", "widget",
+        "extension", "quicklook", "spotlight", "crashreporter"
+    ]
+
+    /// RFO2 — Generic folder names that must never be auto-selected by app name alone.
+    private static let genericAppNames: Set<String> = [
+        "apple", "system", "library", "default", "common", "shared", "helper", "agent",
+        "updater", "installer", "launcher", "notes", "mail", "music", "photos", "videos",
+        "books", "files", "docs", "data", "cache", "caches", "temp", "test", "demo",
+        "app", "apps", "home", "user", "public", "local", "config", "settings", "backup",
+        "media", "cloud", "drive", "store", "tools", "utils", "core", "base", "code",
+        "work", "logs", "sync", "chat", "meet", "calendar", "contacts", "preview", "finder"
+    ]
+
+    /// RFO2 — Recognizes hardware-UUID segments used in ~/Library/Preferences/ByHost/<id>.<UUID>.plist.
+    private static func isByHostHostToken(_ token: Substring) -> Bool {
+        if UUID(uuidString: String(token)) != nil { return true }
+        // Legacy macOS ByHost MAC-address tokens (12 hex characters).
+        if token.count == 12, token.allSatisfy({ $0.isHexDigit }) { return true }
+        return false
+    }
 
     // RFO2 — Accept the exact identifier, or the identifier followed only by known file
-    // RFO2 — extensions. A dotted sibling product (com.foo.app.other) is not this app; embedded
-    // RFO2 — helpers match only when the bundle lists them explicitly.
+    // RFO2 — extensions or a ByHost hardware UUID + plist. A dotted sibling product
+    // RFO2 — (com.foo.app.other) is not this app; embedded helpers match only when listed explicitly.
     static func identifierMatches(_ name: String, identifier: String) -> Bool {
         let name = name.lowercased(), id = identifier.lowercased()
         if name == id { return true }
         guard name.hasPrefix(id + ".") else { return false }
         let suffixes = name.dropFirst(id.count + 1).split(separator: ".", omittingEmptySubsequences: false)
-        return !suffixes.isEmpty && suffixes.allSatisfy { knownIdentifierSuffixes.contains(String($0)) }
+        guard !suffixes.isEmpty else { return false }
+        return suffixes.allSatisfy { segment in
+            knownIdentifierSuffixes.contains(String(segment)) || isByHostHostToken(segment)
+        }
+    }
+
+    /// RFO2 — Exact app-folder or app-plist name match inside dedicated macOS app-data drawers
+    /// RFO2 — (e.g. ~/Library/Application Support/Spotify, ~/Library/Caches/Discord).
+    /// RFO2 — Rejects short or generic names so ambiguous folders remain unchecked for manual review.
+    static func isExactAppDataNameMatch(_ fileName: String, target: AppTarget) -> Bool {
+        let lower = fileName.lowercased()
+        let allowedExts: Set<String> = ["plist", "log", "savedstate", "binarycookies", "cache", "db", "sqlite"]
+        for variant in target.nameVariants {
+            let trimmed = variant.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard trimmed.count >= 4, !genericAppNames.contains(trimmed) else { continue }
+            if lower == trimmed { return true }
+            if lower.hasPrefix(trimmed + ".") {
+                let ext = String(lower.dropFirst(trimmed.count + 1))
+                if allowedExts.contains(ext) { return true }
+            }
+        }
+        return false
     }
 
     // RFO2 — RFO3 — Embedded helpers from shared frameworks (e.g. Sparkle's updater,
@@ -48,14 +94,14 @@ enum MatchEngine {
     static func evidence(fileName: String, target: AppTarget) -> Evidence? {
         let ids = [target.bundleIdentifier].compactMap { $0 } + target.helperBundleIdentifiers
         if ids.contains(where: { !$0.isEmpty && identifierMatches(fileName, identifier: $0) }) {
-            return Evidence(reason: "Matches the app or embedded helper identifier", selected: true)
+            return Evidence(reason: "Matches app or helper identifier", selected: true, confidence: .verified)
         }
         if target.groupIdentifiers.contains(fileName) {
-            return Evidence(reason: "App group; other apps may share this data", selected: false)
+            return Evidence(reason: "Shared app group — review before selecting", selected: false, confidence: .sharedGroup)
         }
         for variant in target.nameVariants where variant.count >= 3 {
             if containsWord(haystack: fileName.lowercased(), needle: variant.lowercased()) {
-                return Evidence(reason: "Name match only — review before selecting", selected: false)
+                return Evidence(reason: "Name match only — review before selecting", selected: false, confidence: .nameMatch)
             }
         }
         return nil
@@ -77,7 +123,7 @@ enum MatchEngine {
            let dict = plist(at: url) {
             let program = dict["Program"] as? String ?? (dict["ProgramArguments"] as? [String])?.first
             if let program, RemovalPolicy.contains(URL(fileURLWithPath: program), in: target.url) {
-                return Evidence(reason: "Launch service executes code inside this app", selected: true)
+                return Evidence(reason: "Launch service executes code inside this app", selected: true, confidence: .verified)
             }
             if let label = dict["Label"] as? String, let result = evidence(fileName: label, target: target) { return result }
         }

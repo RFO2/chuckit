@@ -68,6 +68,7 @@ enum DeletionService {
         }
         let ordered = deduplicated(valid)
         guard !ordered.isEmpty else { return Outcome(failed: failed) }
+        progress(0.08)
         let identifiers = Set([target.bundleIdentifier].compactMap { $0 } + target.helperBundleIdentifiers)
         await MainActor.run {
             for app in NSWorkspace.shared.runningApplications where app.bundleIdentifier.map(identifiers.contains) == true { app.terminate() }
@@ -86,6 +87,7 @@ enum DeletionService {
             else { stillRunning = await waitForQuit(identifiers, attempts: 0) }
         }
         if stillRunning { return Outcome(failed: failed + ordered.map { .init(file: $0, reason: "The app or a helper is still running. Quit it and try again.") }) }
+        progress(0.22)
 
         let recycleItems: Recycler = recycler ?? { urls in await recycle(urls) }
         var trashed: [RelatedFile] = []
@@ -94,12 +96,15 @@ enum DeletionService {
         // RFO2 — Move selected leftovers first. Keep the main app when any selected move fails,
         // RFO2 — so the user can resolve the failure and retry from a known installation.
         let leftovers = ordered.filter { $0.url != target.url }
-        let leftoverOutcome = await trashBatch(leftovers, recycler: recycleItems)
-        trashed += leftoverOutcome.trashed
-        failed += leftoverOutcome.failed
-        notices += leftoverOutcome.notices
-        restorable.merge(leftoverOutcome.restorable) { first, _ in first }
-        progress(Double(leftovers.count) / Double(ordered.count))
+        if !leftovers.isEmpty {
+            progress(0.35)
+            let leftoverOutcome = await trashBatch(leftovers, recycler: recycleItems)
+            trashed += leftoverOutcome.trashed
+            failed += leftoverOutcome.failed
+            notices += leftoverOutcome.notices
+            restorable.merge(leftoverOutcome.restorable) { first, _ in first }
+        }
+        progress(0.75)
         if let appFile = ordered.first(where: { $0.url == target.url }) {
             if failed.isEmpty {
                 let appOutcome = await trashBatch([appFile], recycler: recycleItems)
@@ -399,13 +404,16 @@ enum FinderTrashService {
             return .init(destinations: [:], failureMessage: "Finder's Trash operation could not be prepared. No permanent deletion was attempted.")
         }
         var destinations: [URL: URL] = [:]
+        var firstFailure: (message: String, permissionDenied: Bool, permissionHelp: DeletionService.PermissionHelp?)?
         for url in urls {
             // RFO2 — Recheck before each Finder operation, including after an authorization delay.
             if let rejection = RemovalPolicy.rejectionReason(for: url) {
-                return .init(destinations: destinations, failureMessage: rejection)
+                firstFailure = firstFailure ?? (rejection, false, nil)
+                continue
             }
             guard !DeletionService.isAbsent(url) else {
-                return .init(destinations: destinations, failureMessage: "The reviewed item changed location. Check Trash before retrying.")
+                firstFailure = firstFailure ?? ("The reviewed item changed location. Check Trash before retrying.", false, nil)
+                continue
             }
             // RFO2 — Capture identity before the move. Finder's result is not trusted,
             // RFO2 — and the name alone cannot prove the receipt when an older same-name
@@ -424,22 +432,24 @@ enum FinderTrashService {
                         permissionDenied: true, permissionHelp: .finderAutomation)
                 }
                 let message = error[NSAppleScript.errorMessage] as? String ?? "Finder refused the move."
-                return .init(destinations: destinations, failureMessage: "Finder could not move the item to Trash: " + message + " (macOS error " + String(code) + ").",
-                    permissionDenied: [-54, -5000].contains(code))
+                firstFailure = firstFailure ?? ("Finder could not move the item to Trash: " + message + " (macOS error " + String(code) + ").", [-54, -5000].contains(code), nil)
+                continue
             }
             // RFO2 — The move reported success. Finder's result value is not trusted
             // RFO2 — for the receipt, so the item is located in Trash deterministically.
             guard DeletionService.isAbsent(url) else {
-                return .init(destinations: destinations, failureMessage: "Finder reported success but the item is still at its original location. Nothing was moved to Trash.")
+                firstFailure = firstFailure ?? ("Finder reported success but the item is still at its original location. Nothing was moved to Trash.", false, nil)
+                continue
             }
             guard let destination = locateInTrash(original: url, identity: identity),
                   DeletionService.confirmedTrashMove(from: url, to: destination) else {
-                return .init(destinations: destinations, failureMessage: "The item left its original location but Chuckit could not verify it in Trash, so the move is unverified. Check Trash manually before retrying. Nothing was permanently deleted.")
+                firstFailure = firstFailure ?? ("The item left its original location but Chuckit could not verify it in Trash, so the move is unverified. Check Trash manually before retrying. Nothing was permanently deleted.", false, nil)
+                continue
             }
             DeletionService.recordDiagnostic(stage: "finder", urls: [url], receipt: .init(destinations: [url: destination], failureMessage: nil))
             destinations[url] = destination
         }
-        return .init(destinations: destinations, failureMessage: nil)
+        return .init(destinations: destinations, failureMessage: firstFailure?.message, permissionDenied: firstFailure?.permissionDenied ?? false, permissionHelp: firstFailure?.permissionHelp)
     }
 
     /// RFO2 — Removal is restricted to the internal startup drive; only its user Trash is searched.

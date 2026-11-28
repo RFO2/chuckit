@@ -1,13 +1,8 @@
 // RFO2 — ChuckItApp.swift
 // RFO2 — The SwiftUI application entry point.
-// RFO2 — Creates the main window, sets its bundled icon and accepts the widget open URL.
-// RFO2 — All investigation and removal coordination lives in ContentView.
+// RFO2 — Creates the main window, sets its bundled icon, exposes menu shortcuts
+// RFO2 — and accepts the widget open URL. All investigation lives in ContentView.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
-
-// RFO2 — original design notes
-// RFO2 — The front door. Not much lives here on purpose — the app is three
-// RFO2 — rooms (drop, review, done) and this file just opens the building.
-//
 
 import AppKit
 import SwiftUI
@@ -17,7 +12,6 @@ struct ChuckItApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .frame(minWidth: 520, minHeight: 640)
                 .onAppear {
                     // RFO2 — Reassert the bundled icon when macOS retains an older Dock tile.
                     if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
@@ -32,18 +26,33 @@ struct ChuckItApp: App {
                     NSApp.activate(ignoringOtherApps: true)
                 }
         }
-        // RFO2 — A standard window with its classic grey title bar — the retro
-        // RFO2 — look the design calls for. (An early version hid the title bar
-        // RFO2 — entirely; the grey chrome is friendlier and more Mac-like.)
         .commands {
             CommandGroup(after: .appSettings) {
-                Button("Grant Full Disk Access…") {
+                Button("Full Disk Access…") {
                     NotificationCenter.default.post(name: FullDiskAccess.showNotification, object: nil)
                 }
                 LidSoundToggle()
             }
+            CommandGroup(replacing: .newItem) {
+                Button("Installed Applications…") {
+                    NotificationCenter.default.post(name: DropView.installedAppsNotification, object: nil)
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+
+                Button("Browse Application…") {
+                    NotificationCenter.default.post(name: DropView.browseNotification, object: nil)
+                }
+                .keyboardShortcut("o", modifiers: .command)
+
+                Divider()
+
+                Button("View Chuck History…") {
+                    NotificationCenter.default.post(name: ContentView.showHistoryNotification, object: nil)
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+            }
         }
-        .windowResizability(.contentSize)
+        .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified)
     }
 }

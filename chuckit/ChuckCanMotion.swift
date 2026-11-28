@@ -107,20 +107,6 @@ struct DustPuffs: View {
     }
 }
 
-/// RFO2 — The receipt line with its byte total rolling up instead of popping in.
-struct RollingTrashSummary: View, Animatable {
-    var count: Int
-    var bytes: Double
-    var animatableData: Double {
-        get { bytes }
-        set { bytes = newValue }
-    }
-
-    var body: some View {
-        Text("\(count) items moved to Trash · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) in Trash")
-    }
-}
-
 /// RFO2 — An app icon that floats over the can during a drop or an undo.
 struct FlyingAppIcon: View {
     let image: NSImage

@@ -1,26 +1,18 @@
 // RFO2 — DropView.swift
-// RFO2 — Accepts an application through drag-and-drop or the browse panel.
-// RFO2 — Both entry paths reach requestInvestigation. The wider-search choice is
-// RFO2 — confirmed before the URL and scope are handed to ContentView.
+// RFO2 — Accepts an application through drag-and-drop, the in-app Installed Apps picker,
+// RFO2 — or the native macOS Browse panel. All entry paths reach requestInvestigation.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
-
-// RFO2 — original design notes
-// RFO2 — Room one: the can. This is the whole pitch of the app in a single
-// RFO2 — screen — a bin, a dare, and a button. Drag any app onto the can and
-// RFO2 — the investigation begins.
-//
-// RFO2 — The can art is the user's own image, added to the asset catalog as
-// RFO2 — "ChuckCan". If it's ever missing, the screen still works — the bin
-// RFO2 — is the soul of the app, but the drop zone is the body.
-//
 
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// RFO2 — The front door. Handles the drop, validates it's actually an app,
-/// RFO2 — and hands the URL up to ContentView, which runs the investigation.
+/// RFO2 — The front door. Handles drag-and-drop, quick app picking, scope choice,
+/// RFO2 — Full Disk Access readiness and hands the validated URL up to ContentView.
 struct DropView: View {
+    static let browseNotification = Notification.Name("chuckitBrowseApplication")
+    static let installedAppsNotification = Notification.Name("chuckitShowInstalledApps")
+
     /// RFO2 — Called with the dropped .app URL when everything checks out.
     var onAppDropped: (URL, ScanScope) -> Void
 
@@ -28,38 +20,55 @@ struct DropView: View {
     @State private var errorMessage: String?
     @State private var showingFullDiskAccessSetup = false
     @State private var showingOnboarding = false
+    @State private var showingInstalledApps = false
     @State private var awaitingAccess: URL?
-    @State private var expandedSearch = false
+    @State private var selectedScope: ScanScope = .appData
     @State private var pendingExpandedApp: URL?
     @State private var confirmingExpandedSearch = false
+    @State private var hasFullDiskAccess = FullDiskAccess.isGranted
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lidOpen: Double = 0
     @State private var dropIcon: NSImage?
     @State private var iconFallen = false
     @State private var isChucking = false
     @AppStorage("hasSeenFullDiskAccessSetup") private var hasSeenFullDiskAccessSetup = false
-    // RFO2 — Keep the dotted outline's top and side insets at 70% of its
-    // RFO2 — bottom inset: 98 points above and beside it, and 140 points below it.
-    private let bottomOutlineInset: CGFloat = 140
-    private var topAndSideOutlineInset: CGFloat { bottomOutlineInset * 0.70 }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        VStack(spacing: ChuckSpace.l) {
+            // Elevated Drop Canvas
             ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isTargeted ? Color(red: 1, green: 0.94, blue: 0.94) : ChuckItPalette.dropArea)
+                let cardShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+                cardShape
+                    .fill(isTargeted ? Color(red: 0.96, green: 0.98, blue: 1.0) : ChuckItPalette.dropArea)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 2, dash: [10, 6]))
+                        cardShape.strokeBorder(
+                            isTargeted ? ChuckItPalette.mascotBlue.opacity(0.65) : ChuckItPalette.hairline,
+                            style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: isTargeted ? [8, 6] : [])
+                        )
                     }
+                    .shadow(
+                        color: isTargeted ? ChuckItPalette.mascotBlue.opacity(0.14) : Color.black.opacity(0.05),
+                        radius: isTargeted ? 22 : 18,
+                        y: isTargeted ? 6 : 6
+                    )
+                    .shadow(color: Color.black.opacity(0.03), radius: 2, y: 1)
                     .animation(ChuckMotion.hover, value: isTargeted)
 
-                VStack(spacing: 10) {
-                    // RFO2 — Hover: the lid cracks open and the can leans toward the drag.
-                    ChuckCanFigure(width: 120,
-                                   lidOpen: lidOpen,
-                                   tilt: (isTargeted && !reduceMotion && !isChucking) ? -4 : 0)
-                        .scaleEffect(isTargeted && !reduceMotion ? 1.04 : 1.0)
+                VStack(spacing: 14) {
+                    // Interactive mascot with grounded contact shadow
+                    ZStack(alignment: .bottom) {
+                        Ellipse()
+                            .fill(Color.black.opacity(0.09))
+                            .frame(width: 92, height: 14)
+                            .blur(radius: 5)
+                            .offset(y: 4)
+
+                        ChuckCanFigure(
+                            width: 120,
+                            lidOpen: lidOpen,
+                            tilt: (isTargeted && !reduceMotion && !isChucking) ? -4 : 0
+                        )
+                        .scaleEffect(isTargeted && !reduceMotion ? 1.045 : 1.0)
                         .animation(ChuckMotion.hover, value: isTargeted)
                         .overlay(alignment: .top) {
                             if let dropIcon {
@@ -69,77 +78,146 @@ struct DropView: View {
                                     .opacity(iconFallen ? 0 : 1)
                             }
                         }
-                        .onChange(of: isTargeted) { _, targeted in
-                            guard !isChucking, !reduceMotion else { return }
-                            withAnimation(ChuckMotion.hover) { lidOpen = targeted ? 0.35 : 0 }
+                    }
+                    .padding(.bottom, 2)
+                    .onChange(of: isTargeted) { _, targeted in
+                        guard !isChucking, !reduceMotion else { return }
+                        withAnimation(ChuckMotion.hover) { lidOpen = targeted ? 0.38 : 0 }
+                    }
+
+                    // Brand lockup
+                    VStack(spacing: 6) {
+                        ChuckItWordmark(size: 34, weight: .black)
+
+                        Text(isTargeted ? "Release to investigate leftovers" : "Drop an app here to find and safely remove its leftovers.")
+                            .font(.subheadline)
+                            .foregroundColor(isTargeted ? ChuckItPalette.mascotBlue : ChuckItPalette.inkSecondary)
+                            .multilineTextAlignment(.center)
+                            .animation(.easeOut(duration: 0.15), value: isTargeted)
+                    }
+
+                    // Crisp segmented scan scope selector
+                    VStack(spacing: 6) {
+                        HStack(spacing: 4) {
+                            scopeSegment(title: "Standard Scan", icon: "sparkles", scope: .appData)
+                            scopeSegment(title: "Deep Scan", icon: "magnifyingglass", scope: .expanded)
                         }
+                        .padding(3)
+                        .background(ChuckItPalette.surfaceMuted, in: Capsule())
 
-                    // RFO2 — The wordmark, tucked right under the can like a logo
-                    // RFO2 — lockup: one word, black chuck, red it. Always.
-                    ChuckItWordmark(size: 30, weight: .black)
-
-                    Text("Drag an app onto the can to find its related app data.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-
-                    Toggle("Include personal folders on the internal drive", isOn: $expandedSearch)
-                        .toggleStyle(.checkbox)
-                        .font(.caption)
-
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundColor(.red)
+                        Text(selectedScope == .appData
+                             ? "Library, containers, caches, preferences & launch items"
+                             : "Also checks hidden dotfiles, ~/.config, /usr/local & /opt")
+                            .font(.caption2)
+                            .foregroundColor(ChuckItPalette.inkTertiary)
                             .multilineTextAlignment(.center)
                     }
+                    .padding(.top, 4)
+
+                    if let errorMessage {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .font(.caption)
+                            Text(errorMessage)
+                                .font(.caption.weight(.medium))
+                                .multilineTextAlignment(.leading)
+                        }
+                        .foregroundColor(ChuckItPalette.brandRed)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(ChuckItPalette.brandRedSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    }
                 }
-                .padding(28)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 34)
             }
             .onDrop(of: [.fileURL], isTargeted: $isTargeted, perform: handleDrop)
-            .padding(.horizontal, topAndSideOutlineInset)
-            .padding(.top, topAndSideOutlineInset)
-            .padding(.bottom, bottomOutlineInset)
+            .frame(maxWidth: 460, maxHeight: 420)
 
-            VStack(spacing: 14) {
-                Button("Browse Applications…") { browse() }
+            // Action Dock
+            VStack(spacing: ChuckSpace.s) {
+                HStack(spacing: ChuckSpace.s) {
+                    Button {
+                        showingInstalledApps = true
+                    } label: {
+                        Label("Installed Apps…", systemImage: "square.grid.2x2")
+                    }
+                    .buttonStyle(ChuckPillButtonStyle(variant: .primaryBlue))
 
-                Button("Enable Full Disk Access…") {
+                    Button {
+                        browse()
+                    } label: {
+                        Label("Browse…", systemImage: "folder")
+                    }
+                    .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite))
+                }
+
+                FullDiskAccessPill(isGranted: hasFullDiskAccess) {
                     showingFullDiskAccessSetup = true
                 }
+                .padding(.top, 2)
+
                 Text("throw the baby out with the bath water")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(.caption2)
+                    .foregroundColor(ChuckItPalette.inkTertiary)
+                    .padding(.top, 2)
             }
-            .padding(.bottom, 24)
         }
+        .padding(.horizontal, ChuckSpace.l)
+        .padding(.top, ChuckSpace.m)
+        .padding(.bottom, ChuckSpace.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $showingFullDiskAccessSetup) {
-            FullDiskAccessOnboarding { _ in showingFullDiskAccessSetup = false }
+            FullDiskAccessOnboarding { granted in
+                hasFullDiskAccess = granted || FullDiskAccess.isGranted
+                showingFullDiskAccessSetup = false
+            }
         }
         // RFO2 — One-time ask before the first scan; the dropped app waits, untouched.
         .sheet(isPresented: $showingOnboarding, onDismiss: resumeAfterOnboarding) {
-            FullDiskAccessOnboarding { _ in showingOnboarding = false }
-        }
-        .alert("Search personal folders on the internal drive?", isPresented: $confirmingExpandedSearch) {
-            Button("Cancel", role: .cancel) { pendingExpandedApp = nil }
-            Button("Set Up Full Disk Access…") {
-                pendingExpandedApp = nil
-                showingFullDiskAccessSetup = true
+            FullDiskAccessOnboarding { granted in
+                hasFullDiskAccess = granted || FullDiskAccess.isGranted
+                showingOnboarding = false
             }
-            Button("Continue Wider Search") {
+        }
+        .sheet(isPresented: $showingInstalledApps) {
+            InstalledAppsSheet { appURL in
+                showingInstalledApps = false
+                requestInvestigation(appURL, animated: true)
+            }
+        }
+        .alert("Run Deep App-Data Scan?", isPresented: $confirmingExpandedSearch) {
+            Button("Cancel", role: .cancel) { pendingExpandedApp = nil }
+            if !hasFullDiskAccess {
+                Button("Set Up Full Disk Access…") {
+                    pendingExpandedApp = nil
+                    showingFullDiskAccessSetup = true
+                }
+            }
+            Button("Start Deep Scan") {
                 guard let url = pendingExpandedApp else { return }
                 pendingExpandedApp = nil
                 onAppDropped(url, .expanded)
             }
         } message: {
-            Text("This includes Desktop, Documents, Downloads and readable user folders on this Mac's internal startup drive only. External drives and network volumes are never searched. macOS may ask for access to protected locations. Enable Full Disk Access for this copy of Chuckit, then quit and reopen it before searching. Review every match and uncheck any personal files you want to keep.")
+            Text("Deep Scan searches extended Library folders, hidden dotfiles (~/.app, ~/.config, ~/.local), /Users/Shared, /usr/local, /opt and temporary caches on your internal drive. Personal folders (Desktop, Documents, Photos, iCloud, Keychains) and external drives remain protected. Deep matches start unchecked so you can review every item.")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            hasFullDiskAccess = FullDiskAccess.isGranted
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Self.browseNotification)) { _ in
+            browse()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Self.installedAppsNotification)) { _ in
+            showingInstalledApps = true
         }
         .task {
+            hasFullDiskAccess = FullDiskAccess.isGranted
             let relaunched = UserDefaults.standard.bool(forKey: FullDiskAccess.relaunchedKey)
             if !hasSeenFullDiskAccessSetup || relaunched {
                 hasSeenFullDiskAccessSetup = true
-                if FullDiskAccess.isGranted {
+                if hasFullDiskAccess {
                     UserDefaults.standard.set(false, forKey: FullDiskAccess.relaunchedKey)
                 } else if FullDiskAccess.needsOnboarding {
                     showingOnboarding = true
@@ -148,22 +226,38 @@ struct DropView: View {
         }
     }
 
+    private func scopeSegment(title: String, icon: String, scope: ScanScope) -> some View {
+        let active = selectedScope == scope
+        return Button {
+            withAnimation(.spring(duration: 0.22, bounce: 0.1)) {
+                selectedScope = scope
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+            }
+            .foregroundColor(active ? ChuckItPalette.inkPrimary : ChuckItPalette.inkSecondary)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 6)
+            .background {
+                if active {
+                    Capsule()
+                        .fill(Color.white)
+                        .shadow(color: Color.black.opacity(0.08), radius: 3, y: 1)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - The drop
 
-    /// RFO2 — A drop is just a promise of a file URL. We unwrap it, check it's
-    /// RFO2 — really an app bundle, and either start the investigation or explain
-    /// RFO2 — why not. Never silently ignore a drop — that's how users learn to
-    /// RFO2 — distrust a drop zone.
-    // RFO2 — Item providers load URLs asynchronously. Resolve an eligible alias before
-    // RFO2 — handing the application to the workflow. One investigation at a time: a multi-item
-    // RFO2 — drop is rejected outright, because letting several providers each start an
-    // RFO2 — investigation lets a stale scan overwrite a newer review. The browse panel
-    // RFO2 — already allows only a single selection.
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
         errorMessage = nil
         guard !providers.isEmpty, !isChucking else { return false }
-        // RFO2 — One app at a time: load every dropped URL, then keep only the first
-        // RFO2 — .app in drop order. Everything else in a multi-item drop is ignored.
         var urls = [URL?](repeating: nil, count: providers.count)
         let group = DispatchGroup()
         for (index, provider) in providers.enumerated() {
@@ -177,7 +271,6 @@ struct DropView: View {
             }
         }
         group.notify(queue: .main) {
-            // RFO2 — Resolve aliases first — a user might drop an alias from the Dock.
             let resolved = urls.compactMap { $0 }.map { (try? URL(resolvingAliasFileAt: $0)) ?? $0 }
             guard let app = resolved.first(where: { $0.pathExtension.lowercased() == "app" }) else {
                 withAnimation(ChuckMotion.hover) { lidOpen = 0 }
@@ -185,7 +278,7 @@ struct DropView: View {
                 return
             }
             if providers.count > 1 {
-                errorMessage = "One app at a time — only \(app.deletingPathExtension().lastPathComponent) was taken."
+                errorMessage = "One app at a time — investigating \(app.deletingPathExtension().lastPathComponent)."
             }
             requestInvestigation(app, animated: true)
         }
@@ -218,9 +311,6 @@ struct DropView: View {
         }
     }
 
-    /// RFO2 — The "I don't drag things" escape hatch. Opens /Applications in a
-    /// RFO2 — panel that only allows app bundles — same validation as the drop,
-    /// RFO2 — so both doors lead to the same room.
     private func browse() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle]
@@ -230,18 +320,18 @@ struct DropView: View {
         panel.prompt = "Investigate"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            requestInvestigation(url)
+            requestInvestigation(url, animated: true)
         }
     }
 
     private func resumeAfterOnboarding() {
+        hasFullDiskAccess = FullDiskAccess.isGranted
         guard let url = awaitingAccess else { return }
         awaitingAccess = nil
         if !FullDiskAccess.needsOnboarding { requestInvestigation(url, animated: true) }
     }
 
     // RFO2 — Both input methods pass through the drive gate and scope decision.
-    // RFO2 — The confirmation chooses a wider scan; it does not bypass the later file review.
     private func requestInvestigation(_ url: URL, animated: Bool = false) {
         guard InternalDrivePolicy.allows(url) else {
             withAnimation(ChuckMotion.hover) { lidOpen = 0 }
@@ -258,7 +348,7 @@ struct DropView: View {
             playChuck(url) { requestInvestigation(url) }
             return
         }
-        if expandedSearch {
+        if selectedScope == .expanded {
             pendingExpandedApp = url
             confirmingExpandedSearch = true
         } else {

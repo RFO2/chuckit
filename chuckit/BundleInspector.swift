@@ -37,8 +37,12 @@ enum BundleInspector {
 
         // RFO2 — CFBundleName is the display name ("Spotify"). Fall back to the
         // RFO2 — folder name minus ".app" — it's usually right.
+        let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
         let bundleName = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
-        let name = bundleName ?? appURL.deletingPathExtension().lastPathComponent
+        let name = displayName ?? bundleName ?? appURL.deletingPathExtension().lastPathComponent
+        let shortVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let buildVersion = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let version = [shortVersion, buildVersion].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
 
         return AppTarget(
             url: appURL,
@@ -46,7 +50,8 @@ enum BundleInspector {
             bundleIdentifier: bundle.bundleIdentifier,
             teamIdentifier: teamIdentifier(for: appURL),
             groupIdentifiers: appGroups(for: appURL),
-            helperBundleIdentifiers: MatchEngine.ownedHelperIdentifiers(helperIDs(in: appURL), mainIdentifier: bundle.bundleIdentifier)
+            helperBundleIdentifiers: MatchEngine.ownedHelperIdentifiers(helperIDs(in: appURL), mainIdentifier: bundle.bundleIdentifier),
+            version: version
         )
     }
 
@@ -103,7 +108,22 @@ enum BundleInspector {
 
     /// RFO2 — Is the suspect still alive? You can't fully delete a running app —
     /// RFO2 — it'll just respawn its helpers and re-create its caches. We check
-    /// RFO2 — first so the UI can offer to quit it before the scan.
+    /// RFO2 — first so the UI can show live running status or offer to quit it.
+    static func runningApplications(for target: AppTarget) -> [NSRunningApplication] {
+        let identifiers = Set([target.bundleIdentifier].compactMap { $0 } + target.helperBundleIdentifiers)
+            .filter { !$0.isEmpty }
+        guard !identifiers.isEmpty else { return [] }
+        return NSWorkspace.shared.runningApplications.filter { app in
+            if let id = app.bundleIdentifier, identifiers.contains(id) { return true }
+            if let url = app.bundleURL, url.standardizedFileURL == target.url.standardizedFileURL { return true }
+            return false
+        }
+    }
+
+    static func isRunning(target: AppTarget) -> Bool {
+        !runningApplications(for: target).isEmpty
+    }
+
     static func isRunning(bundleIdentifier: String?) -> Bool {
         guard let bundleIdentifier, !bundleIdentifier.isEmpty else { return false }
         return NSWorkspace.shared.runningApplications.contains {

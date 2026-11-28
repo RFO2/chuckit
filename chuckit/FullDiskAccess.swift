@@ -1,7 +1,7 @@
 // RFO2 — FullDiskAccess.swift
-// RFO2 — One-time Full Disk Access onboarding. Detection only probes files that are
-// RFO2 — readable with Full Disk Access and silently denied without it, so checking
-// RFO2 — never raises a macOS prompt. Only the user can grant access in Settings.
+// RFO2 — Full Disk Access status detection, Settings deep-links and streamlined onboarding.
+// RFO2 — Detection only probes files readable with Full Disk Access and silently denied
+// RFO2 — without it, so checking never raises a macOS prompt. Only the user can grant access.
 
 import AppKit
 import Combine
@@ -13,15 +13,23 @@ enum FullDiskAccess {
     static let relaunchedKey = "fullDiskAccessRelaunched"
     static let showNotification = Notification.Name("chuckitShowFullDiskAccess")
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+    static let automationURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
+    static let appManagementURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!
+    static let privacyRootURL = URL(string: "x-apple.systempreferences:com.apple.preference.security")!
 
     /// RFO2 — True when protected stores are readable. Uses open(), which fails quietly
     /// RFO2 — with EPERM when access is off; these locations never show a prompt.
     static var isGranted: Bool {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let tcc = home.appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db").path
-        if let handle = FileHandle(forReadingAtPath: tcc) {
-            try? handle.close()
-            return true
+        let tccCandidates = [
+            home.appendingPathComponent("Library/Application Support/com.apple.TCC/TCC.db").path,
+            "/Library/Application Support/com.apple.TCC/TCC.db"
+        ]
+        for tcc in tccCandidates {
+            if let handle = FileHandle(forReadingAtPath: tcc) {
+                try? handle.close()
+                return true
+            }
         }
         let safari = home.appendingPathComponent("Library/Safari").path
         return (try? FileManager.default.contentsOfDirectory(atPath: safari)) != nil
@@ -48,7 +56,7 @@ enum FullDiskAccess {
     }
 }
 
-/// RFO2 — The one-time ask: why, one primary button, and a quiet way out.
+/// RFO2 — Streamlined Full Disk Access sheet with live permission polling and direct System Settings link.
 struct FullDiskAccessOnboarding: View {
     /// RFO2 — Called with true when access is confirmed, false for "Not now".
     var onResolved: (Bool) -> Void
@@ -60,107 +68,215 @@ struct FullDiskAccessOnboarding: View {
     @State private var checkShown = false
     @State private var resolved = false
     @State private var relaunching = false
+    @State private var relaunchTask: Task<Void, Never>?
     /// RFO2 — After a self-relaunch that still found no access, offer help instead of relaunching again.
     @State private var alreadyRelaunched = UserDefaults.standard.bool(forKey: FullDiskAccess.relaunchedKey)
-    private let poll = Timer.publish(every: 1.2, on: .main, in: .common).autoconnect()
+    private let poll = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(spacing: ChuckSpace.l) {
-            ZStack {
-                ChuckCanFigure(width: 64, lidOpen: lidOpen)
-                    .opacity(checkShown ? 0.25 : 1)
-                if checkShown {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 44))
-                        .foregroundColor(.green)
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+            // Hero visual
+            VStack(spacing: ChuckSpace.s) {
+                ZStack {
+                    Circle()
+                        .fill(checkShown ? ChuckItPalette.successGreenSoft : ChuckItPalette.mascotBlueSoft)
+                        .frame(width: 96, height: 96)
+                    ChuckCanFigure(width: 58, lidOpen: lidOpen)
+                        .opacity(checkShown ? 0.2 : 1)
+                    if checkShown {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 46))
+                            .foregroundColor(ChuckItPalette.successGreen)
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+                    }
+                }
+                .frame(height: 98)
+
+                if openedSettings && !checkShown && !relaunching {
+                    ChuckBadge(
+                        text: "Waiting for macOS permission…",
+                        icon: "arrow.triangle.2.circlepath",
+                        tint: ChuckItPalette.mascotBlue,
+                        background: ChuckItPalette.mascotBlueSoft
+                    )
+                    .transition(.opacity)
+                } else if checkShown {
+                    ChuckBadge(
+                        text: "Full Disk Access Active",
+                        icon: "checkmark.shield.fill",
+                        tint: ChuckItPalette.successGreen,
+                        background: ChuckItPalette.successGreenSoft
+                    )
+                    .transition(.opacity)
                 }
             }
-            .frame(height: 92)
 
+            // Copy
             VStack(spacing: ChuckSpace.xs) {
-                Text(checkShown ? "You're all set." : relaunching ? "Reopening chuckit…" : alreadyRelaunched ? "Still not switched on." : "Allow once. No more prompts.")
-                    .font(.title2).bold()
+                Text(headlineText)
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .foregroundColor(ChuckItPalette.inkPrimary)
                     .contentTransition(.opacity)
-                Text(relaunching ? "macOS applies Full Disk Access when an app reopens. One moment." : alreadyRelaunched ? "chuckit reopened but macOS hasn't given it access yet. Make sure chuckit is switched on in the list, then come back here." : "Leftovers hide in protected places like other apps' containers and your Documents. Full Disk Access lets chuckit look there without macOS asking you to Allow each folder. It only reads; nothing moves until you review it.")
+                Text(subtitleText)
                     .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(ChuckItPalette.inkSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(2)
             }
 
             if relaunching {
-                ProgressView().controlSize(.small)
-            } else if !checkShown {
-                HStack(spacing: ChuckSpace.m) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 40, height: 40)
-                        .onDrag { NSItemProvider(contentsOf: Bundle.main.bundleURL) ?? NSItemProvider() }
-                        .help("Drag into the Full Disk Access list")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Turn on chuckit in the list.").font(.callout).bold()
-                        Text("Not listed? Drag this icon into the list, or click +.")
-                            .font(.caption).foregroundColor(.secondary)
-                    }
-                    Spacer(minLength: 0)
+                HStack(spacing: ChuckSpace.xs) {
+                    ProgressView().controlSize(.small)
+                    Text("Applying permission…")
+                        .font(.caption)
+                        .foregroundColor(ChuckItPalette.inkSecondary)
                 }
-                .glassCard(padding: ChuckSpace.s)
+                .padding(.vertical, ChuckSpace.s)
+            } else if !checkShown {
+                // Crisp 3-step Apple/Google card
+                VStack(alignment: .leading, spacing: 12) {
+                    stepRow(1, "Open **Full Disk Access** in System Settings.")
+                    stepRow(2, "Switch on **chuckit** in the list. Not listed? Drag the icon below into Settings or click **+**.")
+                    stepRow(3, "Return here — chuckit detects access automatically.")
+
+                    Divider().overlay(ChuckItPalette.hairline)
+
+                    HStack(spacing: ChuckSpace.s) {
+                        Image(nsImage: NSApp.applicationIconImage)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: 36, height: 36)
+                            .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
+                            .onDrag { NSItemProvider(contentsOf: Bundle.main.bundleURL) ?? NSItemProvider() }
+                            .help("Drag chuckit into the Full Disk Access list")
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Drag this icon into Settings")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(ChuckItPalette.inkPrimary)
+                            Text(Bundle.main.bundleURL.lastPathComponent)
+                                .font(.caption2)
+                                .foregroundColor(ChuckItPalette.inkTertiary)
+                        }
+                        Spacer(minLength: 0)
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                        } label: {
+                            Label("Reveal", systemImage: "folder")
+                        }
+                        .buttonStyle(ChuckPillButtonStyle(variant: .subtle, compact: true))
+                    }
+                }
+                .glassCard(padding: ChuckSpace.m)
                 .transition(.opacity)
 
+                // Actions
                 VStack(spacing: ChuckSpace.s) {
                     Button {
                         openedSettings = NSWorkspace.shared.open(FullDiskAccess.settingsURL)
                     } label: {
-                        Text("Allow Everything").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+                        HStack(spacing: 6) {
+                            Image(systemName: "lock.open.fill")
+                            Text(openedSettings ? "Open Settings Again" : "Open Full Disk Access Settings")
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
+                    .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
                     .keyboardShortcut(.defaultAction)
 
-                    if openedSettings {
-                        // RFO2 — Switched on but still not detected: the grant applies after a relaunch.
-                        Button("Already turned it on? Relaunch chuckit") { FullDiskAccess.relaunch() }
+                    HStack(spacing: ChuckSpace.m) {
+                        if openedSettings {
+                            Button("Switched on? Relaunch") {
+                                relaunchTask?.cancel()
+                                FullDiskAccess.relaunch()
+                            }
                             .buttonStyle(.link)
-                            .font(.caption)
-                            .transition(.opacity)
+                            .font(.caption.weight(.medium))
+                        }
+
+                        Button("Not now") {
+                            relaunchTask?.cancel()
+                            UserDefaults.standard.set(true, forKey: FullDiskAccess.skippedKey)
+                            UserDefaults.standard.set(false, forKey: FullDiskAccess.relaunchedKey)
+                            finish(false)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.subheadline)
+                        .foregroundColor(ChuckItPalette.inkSecondary)
+                        .keyboardShortcut(.cancelAction)
                     }
-                    Button("Not now") {
-                        UserDefaults.standard.set(true, forKey: FullDiskAccess.skippedKey)
-                        UserDefaults.standard.set(false, forKey: FullDiskAccess.relaunchedKey)
-                        finish(false)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(.secondary)
-                    .keyboardShortcut(.cancelAction)
-                    Text("Without it, chuckit skips protected folders. Grant it later from the chuckit menu.")
+                    .padding(.top, 2)
+
+                    Text("Read-only scan access. Nothing is moved until you review and confirm.")
                         .font(.caption2)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(ChuckItPalette.inkTertiary)
                         .multilineTextAlignment(.center)
                 }
             }
         }
-        .padding(ChuckSpace.l * 1.5)
-        .frame(width: 440)
+        .padding(ChuckSpace.xl)
+        .frame(width: 460)
         .background(ChuckItPalette.surround)
+        .preferredColorScheme(.light)
         .animation(reduceMotion ? ChuckMotion.fade : ChuckMotion.screen, value: openedSettings)
         .onReceive(poll) { _ in recheck() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             recheck()
-            // RFO2 — Back from Settings and still not detected: the switch usually needs a fresh
-            // RFO2 — process. Relaunch once, automatically, with a short note. Never loop.
+            // RFO2 — Back from Settings and still not detected: macOS often requires a fresh
+            // RFO2 — process. Relaunch once, cancellably, never looping or racing dismissal.
             guard openedSettings, !resolved, !alreadyRelaunched, !FullDiskAccess.isGranted else { return }
+            relaunchTask?.cancel()
             withAnimation(ChuckMotion.fade) { relaunching = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { FullDiskAccess.relaunch() }
+            relaunchTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1200))
+                guard !Task.isCancelled, !resolved, !FullDiskAccess.isGranted else {
+                    withAnimation(ChuckMotion.fade) { relaunching = false }
+                    return
+                }
+                FullDiskAccess.relaunch()
+            }
         }
         .onAppear {
             if granted { celebrate() }
+        }
+        .onDisappear {
+            relaunchTask?.cancel()
+        }
+    }
+
+    private var headlineText: String {
+        if checkShown { return "You're all set." }
+        if relaunching { return "Reopening chuckit…" }
+        if alreadyRelaunched { return "Permission still off." }
+        return "Find every leftover cleanly."
+    }
+
+    private var subtitleText: String {
+        if checkShown { return "Full Disk Access is active. Chuckit can now inspect protected app containers and preferences." }
+        if relaunching { return "macOS applies Full Disk Access when an app reopens. One moment." }
+        if alreadyRelaunched { return "chuckit reopened, but macOS hasn't granted access yet. Verify chuckit is switched on in System Settings, then return here." }
+        return "Leftovers hide in protected containers and system caches. Granting Full Disk Access once lets chuckit scan thoroughly without repeated macOS prompts."
+    }
+
+    private func stepRow(_ number: Int, _ markdown: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(number)")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundColor(ChuckItPalette.mascotBlue)
+                .frame(width: 20, height: 20)
+                .background(ChuckItPalette.mascotBlueSoft, in: Circle())
+            Text(.init(markdown))
+                .font(.caption)
+                .foregroundColor(ChuckItPalette.inkPrimary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func recheck() {
         guard !resolved, FullDiskAccess.isGranted else { return }
+        relaunchTask?.cancel()
+        relaunching = false
         granted = true
         celebrate()
     }
@@ -169,6 +285,7 @@ struct FullDiskAccessOnboarding: View {
     private func celebrate() {
         guard !resolved else { return }
         resolved = true
+        relaunchTask?.cancel()
         UserDefaults.standard.set(false, forKey: FullDiskAccess.skippedKey)
         UserDefaults.standard.set(false, forKey: FullDiskAccess.relaunchedKey)
         ChuckMotion.tap()
@@ -180,12 +297,13 @@ struct FullDiskAccessOnboarding: View {
                 withAnimation(ChuckMotion.lidSnap) { lidOpen = 0; checkShown = true }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { onResolved(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.15) { onResolved(true) }
     }
 
     private func finish(_ value: Bool) {
         guard !resolved else { return }
         resolved = true
+        relaunchTask?.cancel()
         onResolved(value)
     }
 }
