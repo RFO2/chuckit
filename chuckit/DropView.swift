@@ -13,21 +13,23 @@ struct DropView: View {
     static let browseNotification = Notification.Name("chuckitBrowseApplication")
     static let installedAppsNotification = Notification.Name("chuckitShowInstalledApps")
 
-    /// RFO2 — Called with the dropped .app URL when everything checks out.
-    var onAppDropped: (URL, ScanScope) -> Void
+    /// RFO2 — Called with one or more dropped .app URLs when everything checks out.
+    var onAppsDropped: ([URL], ScanScope) -> Void
 
     @State private var isTargeted = false
     @State private var errorMessage: String?
     @State private var showingFullDiskAccessSetup = false
     @State private var showingOnboarding = false
     @State private var showingInstalledApps = false
-    @State private var awaitingAccess: URL?
+    @State private var awaitingAccess: [URL] = []
     @State private var selectedScope: ScanScope = .appData
-    @State private var pendingExpandedApp: URL?
+    @State private var pendingExpandedApps: [URL] = []
     @State private var confirmingExpandedSearch = false
     @State private var hasFullDiskAccess = FullDiskAccess.isGranted
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lidOpen: Double = 0
+    @State private var hoverTilt: Double = 0
+    @State private var isHoveringCard = false
     @State private var dropIcon: NSImage?
     @State private var iconFallen = false
     @State private var isChucking = false
@@ -66,7 +68,7 @@ struct DropView: View {
                         ChuckCanFigure(
                             width: 120,
                             lidOpen: lidOpen,
-                            tilt: (isTargeted && !reduceMotion && !isChucking) ? -4 : 0
+                            tilt: (isTargeted && !reduceMotion && !isChucking) ? -4 : ((isHoveringCard && !reduceMotion && !isChucking) ? hoverTilt : 0)
                         )
                         .scaleEffect(isTargeted && !reduceMotion ? 1.045 : 1.0)
                         .animation(ChuckMotion.hover, value: isTargeted)
@@ -133,6 +135,28 @@ struct DropView: View {
                 .padding(.vertical, 34)
             }
             .onDrop(of: [.fileURL], isTargeted: $isTargeted, perform: handleDrop)
+            .onContinuousHover { phase in
+                guard !reduceMotion, !isChucking, !isTargeted else { return }
+                switch phase {
+                case .active(let location):
+                    let normalized = ((location.x / 460.0) - 0.5) * 2.0
+                    let clamped = max(-1.0, min(1.0, normalized))
+                    withAnimation(.spring(duration: 0.25, bounce: 0.15)) {
+                        isHoveringCard = true
+                        hoverTilt = clamped * 4.5
+                        lidOpen = 0.08
+                    }
+                case .ended:
+                    withAnimation(ChuckMotion.hover) {
+                        isHoveringCard = false
+                        hoverTilt = 0
+                        lidOpen = 0
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Drop zone for Mac applications")
+            .accessibilityHint("Drag one or more .app bundles here to inspect their leftovers before moving them to Trash.")
             .frame(maxWidth: 460, maxHeight: 420)
 
             // Action Dock
@@ -158,10 +182,17 @@ struct DropView: View {
                 }
                 .padding(.top, 2)
 
-                Text("throw the baby out with the bath water")
-                    .font(.caption2)
-                    .foregroundColor(ChuckItPalette.inkTertiary)
-                    .padding(.top, 2)
+                if !hasFullDiskAccess {
+                    Text("Without Full Disk Access, protected app containers are skipped during scans.")
+                        .font(.caption2)
+                        .foregroundColor(ChuckItPalette.inkTertiary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Text("100% offline · zero telemetry · moves to recoverable Trash")
+                        .font(.caption2)
+                        .foregroundColor(ChuckItPalette.inkTertiary)
+                        .padding(.top, 2)
+                }
             }
         }
         .padding(.horizontal, ChuckSpace.l)
@@ -188,17 +219,18 @@ struct DropView: View {
             }
         }
         .alert("Run Deep App-Data Scan?", isPresented: $confirmingExpandedSearch) {
-            Button("Cancel", role: .cancel) { pendingExpandedApp = nil }
+            Button("Cancel", role: .cancel) { pendingExpandedApps = [] }
             if !hasFullDiskAccess {
                 Button("Set Up Full Disk Access…") {
-                    pendingExpandedApp = nil
+                    pendingExpandedApps = []
                     showingFullDiskAccessSetup = true
                 }
             }
             Button("Start Deep Scan") {
-                guard let url = pendingExpandedApp else { return }
-                pendingExpandedApp = nil
-                onAppDropped(url, .expanded)
+                let apps = pendingExpandedApps
+                guard !apps.isEmpty else { return }
+                pendingExpandedApps = []
+                onAppsDropped(apps, .expanded)
             }
         } message: {
             Text("Deep Scan searches extended Library folders, hidden dotfiles (~/.app, ~/.config, ~/.local), /Users/Shared, /usr/local, /opt and temporary caches on your internal drive. Personal folders (Desktop, Documents, Photos, iCloud, Keychains) and external drives remain protected. Deep matches start unchecked so you can review every item.")
@@ -272,15 +304,13 @@ struct DropView: View {
         }
         group.notify(queue: .main) {
             let resolved = urls.compactMap { $0 }.map { (try? URL(resolvingAliasFileAt: $0)) ?? $0 }
-            guard let app = resolved.first(where: { $0.pathExtension.lowercased() == "app" }) else {
+            let apps = resolved.filter { $0.pathExtension.lowercased() == "app" }
+            guard !apps.isEmpty else {
                 withAnimation(ChuckMotion.hover) { lidOpen = 0 }
-                errorMessage = "That's not an app — drop a .app bundle."
+                errorMessage = "That's not an app - drop one or more .app bundles."
                 return
             }
-            if providers.count > 1 {
-                errorMessage = "One app at a time — investigating \(app.deletingPathExtension().lastPathComponent)."
-            }
-            requestInvestigation(app, animated: true)
+            requestInvestigation(apps, animated: true)
         }
         return true
     }
@@ -297,14 +327,14 @@ struct DropView: View {
         iconFallen = false
         dropIcon = NSWorkspace.shared.icon(forFile: url.path)
         withAnimation(ChuckMotion.lidOpen) { lidOpen = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
             withAnimation(ChuckMotion.fall) { iconFallen = true }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
             withAnimation(ChuckMotion.lidSnap) { lidOpen = 0 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { ChuckMotion.thunk() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { ChuckMotion.thunk() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.86) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
             dropIcon = nil
             isChucking = false
             proceed()
@@ -314,45 +344,53 @@ struct DropView: View {
     private func browse() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle]
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         panel.prompt = "Investigate"
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            requestInvestigation(url, animated: true)
+            guard response == .OK, !panel.urls.isEmpty else { return }
+            requestInvestigation(panel.urls, animated: true)
         }
     }
 
     private func resumeAfterOnboarding() {
         hasFullDiskAccess = FullDiskAccess.isGranted
-        guard let url = awaitingAccess else { return }
-        awaitingAccess = nil
-        if !FullDiskAccess.needsOnboarding { requestInvestigation(url, animated: true) }
+        let apps = awaitingAccess
+        guard !apps.isEmpty else { return }
+        awaitingAccess = []
+        if !FullDiskAccess.needsOnboarding { requestInvestigation(apps, animated: true) }
     }
 
-    // RFO2 — Both input methods pass through the drive gate and scope decision.
     private func requestInvestigation(_ url: URL, animated: Bool = false) {
-        guard InternalDrivePolicy.allows(url) else {
+        requestInvestigation([url], animated: animated)
+    }
+
+    // RFO2 — All input methods pass through the drive gate and scope decision.
+    private func requestInvestigation(_ urls: [URL], animated: Bool = false) {
+        var seen = Set<String>()
+        let unique = urls.filter { seen.insert($0.standardizedFileURL.path).inserted }
+        let allowed = unique.filter { InternalDrivePolicy.allows($0) }
+        guard let first = allowed.first else {
             withAnimation(ChuckMotion.hover) { lidOpen = 0 }
             errorMessage = "Choose an app on this Mac's internal startup drive. External drives and network volumes are excluded."
             return
         }
         if FullDiskAccess.needsOnboarding {
             withAnimation(ChuckMotion.hover) { lidOpen = 0 }
-            awaitingAccess = url
+            awaitingAccess = allowed
             showingOnboarding = true
             return
         }
         if animated {
-            playChuck(url) { requestInvestigation(url) }
+            playChuck(first) { requestInvestigation(allowed) }
             return
         }
         if selectedScope == .expanded {
-            pendingExpandedApp = url
+            pendingExpandedApps = allowed
             confirmingExpandedSearch = true
         } else {
-            onAppDropped(url, .appData)
+            onAppsDropped(allowed, .appData)
         }
     }
 }

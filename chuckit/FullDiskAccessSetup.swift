@@ -94,7 +94,7 @@ struct RemovalPermissionSetup: View {
         .padding(ChuckSpace.l)
         .frame(width: 490)
         .background(ChuckItPalette.surround)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(ChuckTheme.current.colorScheme)
     }
 
     private func stepRow(_ number: Int, _ markdown: String) -> some View {

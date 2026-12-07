@@ -484,6 +484,9 @@ enum FinderTrashService {
 // RFO2 — ~/Library/Logs/chuckit/history.log lists each original path and where it went
 // RFO2 — in Trash (or why it was skipped). Paths only — never file contents.
 enum ChuckHistory {
+    private static let maxLogBytes: UInt64 = 1_048_576
+    private static let trimmedLogBytes = 524_288
+
     static var logURL: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/chuckit/history.log")
     }
@@ -494,6 +497,13 @@ enum ChuckHistory {
         let text = lines.joined(separator: "\n") + "\n"
         let fm = FileManager.default
         try? fm.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let attrs = try? fm.attributesOfItem(atPath: log.path),
+           let size = attrs[.size] as? UInt64, size > maxLogBytes,
+           let existing = try? Data(contentsOf: log), existing.count > trimmedLogBytes {
+            let tail = existing.suffix(trimmedLogBytes)
+            let trimmed = tail.firstIndex(of: 0x0A).map { Data(tail[tail.index(after: $0)...]) } ?? Data(tail)
+            try? trimmed.write(to: log, options: .atomic)
+        }
         if let handle = try? FileHandle(forWritingTo: log) {
             handle.seekToEndOfFile(); handle.write(Data(text.utf8)); try? handle.close()
         } else {

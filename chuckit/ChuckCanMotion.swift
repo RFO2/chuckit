@@ -17,12 +17,21 @@ enum ChuckMotion {
     static let fade = Animation.spring(duration: 0.25, bounce: 0.0)
 
     static let soundDefaultsKey = "lidSoundEnabled"
+    static let quickChuckDefaultsKey = "quickChuckEnabled"
 
     /// RFO2 — A soft system thunk on lid close, quiet and optional.
     static func thunk() {
         let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
         guard enabled, let sound = NSSound(named: "Pop")?.copy() as? NSSound else { return }
         sound.volume = 0.22
+        sound.play()
+    }
+
+    /// RFO2 — Crisp completion chime when items land cleanly in Trash.
+    static func chime() {
+        let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
+        guard enabled, let sound = NSSound(named: "Glass")?.copy() as? NSSound else { return }
+        sound.volume = 0.28
         sound.play()
     }
 

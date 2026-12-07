@@ -8,21 +8,22 @@ All I ask in return: chuckit is free for you to use and enjoy, but please do not
 
 ## What it does
 
-Drag any app onto the can and chuckit investigates: it scans the standard application-data folders (Application Support, Preferences, Caches, Logs, Saved Application State, LaunchAgents, Containers, Group Containers, and more) for files belonging to that app. A wider scan mode searches additional folders on the internal startup drive, including hidden files. File attribution is based on matching evidence; review every candidate. Chuckit cannot guarantee that it will find every leftover.
+Drag one or more apps onto the can (or straight onto chuckit's Dock icon) and chuckit investigates: it scans supported macOS application-data folders (Application Support, Preferences, Caches, Logs, Saved Application State, LaunchAgents, Containers, Group Containers, and more) and shows why each candidate matched. A wider Deep Scan mode searches additional internal-drive locations including hidden dotfiles. File attribution is based on matching evidence; review every candidate before removing.
 
-## Safety first
+## Highlights
 
-- Every removal starts with a review screen. Identifier matches come pre-selected; name-only matches and shared data are left for you to judge. Uncheck anything you want to keep.
-- The Move to Trash button stays disabled until you check the review acknowledgment, and the acknowledgment resets on every attempt.
-- Chuckit moves items to macOS Trash. It never permanently deletes anything and never empties Trash. Anything chucked can be recovered with Put Back.
-- A move is reported as successful when its original location is gone and a destination in Trash is confirmed. If selected leftover files fail, the main app is kept in place.
-- It only works on your internal startup drive. External drives and network volumes are excluded.
+- **100% offline & zero telemetry:** No analytics SDKs, no network calls, no tracking.
+- **Evidence-first review:** Verified app/helper identifier matches come pre-selected; name-only matches and shared app groups stay unchecked for your review.
+- **Fast or cautious, your choice:** Keep the per-attempt confirmation sheet on by default, or enable optional **Quick Chuck** (clearly badged when active) for 1-click moves to recoverable Trash.
+- **Multi-app queue & Dock drop:** Drop multiple `.app` bundles onto the window or Dock icon to step through them in sequence.
+- **4 Studio Themes:** Switch between Classic Studio, Midnight Alley (Dark Mode), Warm Paper, and Mint Clean from the toolbar or App menu.
+- **Recoverable by design:** Moves items to macOS Trash with verified receipts, Undo Last Chuck, and a size-capped local history log (`~/Library/Logs/chuckit/history.log`). Never permanently deletes or empties Trash.
 
 ## Requirements
 
-- macOS 27.0 or later (current deployment target)
-- Xcode 27.0 or later to build
-- Full Disk Access (optional but recommended): lets chuckit find leftovers in protected app data. You can skip it; some files may be missed.
+- macOS 14.0 or later (Sonoma, Sequoia, Tahoe)
+- Xcode 16 or later to build
+- Full Disk Access (optional but recommended): lets chuckit inspect protected app containers. Without it, protected containers are skipped during scans.
 - Finder automation permission and possibly administrator approval, which macOS handles. Chuckit never asks for or touches your password.
 
 ## Building

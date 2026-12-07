@@ -46,12 +46,17 @@ struct ContentView: View {
     static let showHistoryNotification = Notification.Name("chuckitShowHistory")
 
     @State private var phase: Phase = .drop
+    @State private var appQueue: [URL] = []
+    @State private var activeScope: ScanScope = .appData
     @State private var invalidAppMessage: String?
     @State private var investigation: Task<Void, Never>?
     @State private var showingAccessFromMenu = false
     @State private var showingHistory = false
+    @AppStorage(ChuckTheme.defaultsKey) private var themeRaw = ChuckTheme.classicStudio.rawValue
     @StateObject private var scanner = RelatedFileScanner()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var activeTheme: ChuckTheme { ChuckTheme(rawValue: themeRaw) ?? .classicStudio }
 
     private var screenTransition: AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985))
@@ -61,22 +66,27 @@ struct ContentView: View {
         Group {
             switch phase {
             case .drop:
-                DropView { appURL, scope in
-                    investigate(appURL, scope: scope)
+                DropView { appURLs, scope in
+                    enqueueAndInvestigate(appURLs, scope: scope)
                 }
 
             case .scanning(let target, _):
                 ScanProgressView(target: target, scanner: scanner) {
                     scanner.cancel()
                     investigation?.cancel()
+                    appQueue.removeAll()
                     phase = .drop
                 }
 
             case .review(let result, let scope):
                 ReviewView(
                     result: result,
+                    queuedCount: appQueue.count,
                     onChuck: { selected in chuck(result: result, selected: selected) },
-                    onBack: { phase = .drop },
+                    onBack: {
+                        appQueue.removeAll()
+                        phase = .drop
+                    },
                     onRescan: { investigate(result.target.url, scope: scope) }
                 )
 
@@ -91,7 +101,13 @@ struct ContentView: View {
                     trashedBytes: movedBytes,
                     notices: notices,
                     restorable: restorable,
-                    onAgain: { phase = .drop }
+                    nextQueuedAppName: appQueue.first?.deletingPathExtension().lastPathComponent,
+                    queuedCount: appQueue.count,
+                    onNextQueued: { advanceQueue() },
+                    onAgain: {
+                        appQueue.removeAll()
+                        phase = .drop
+                    }
                 )
             }
         }
@@ -99,19 +115,39 @@ struct ContentView: View {
         .animation(reduceMotion ? ChuckMotion.fade : ChuckMotion.screen, value: phase.key)
         .frame(minWidth: 560, idealWidth: 620, minHeight: 650, idealHeight: 700)
         .background(ChuckItPalette.surround)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(activeTheme.colorScheme)
+        .id(themeRaw)
         .alert("Cannot uninstall this item", isPresented: Binding(get: { invalidAppMessage != nil }, set: { if !$0 { invalidAppMessage = nil } })) {
             Button("OK") { invalidAppMessage = nil }
         } message: { Text(invalidAppMessage ?? "") }
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                ChuckItWordmark(size: 16, weight: .bold)
+            principalWordmarkItem
+            ToolbarItem(placement: .automatic) {
+                Menu {
+                    ForEach(ChuckTheme.allCases) { theme in
+                        Button {
+                            themeRaw = theme.rawValue
+                        } label: {
+                            if activeTheme == theme {
+                                Label(theme.rawValue, systemImage: "checkmark")
+                            } else {
+                                Text(theme.rawValue)
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "paintbrush.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(ChuckItPalette.inkSecondary)
+                }
+                .menuStyle(.borderlessButton)
+                .accessibilityLabel("Switch Chuckit theme")
+                .help("Switch theme (\(activeTheme.rawValue))")
             }
-            .sharedBackgroundVisibility(.hidden)
         }
         .toolbarBackground(ChuckItPalette.titlebar, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        .toolbar(removing: .title)
+        .modifier(HideWindowTitleModifier())
         .sheet(isPresented: $showingAccessFromMenu) {
             FullDiskAccessOnboarding { _ in showingAccessFromMenu = false }
         }
@@ -124,6 +160,45 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: Self.showHistoryNotification)) { _ in
             showingHistory = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: ChuckItAppDelegate.openAppsNotification)) { note in
+            guard let urls = note.object as? [URL], !urls.isEmpty else { return }
+            let allowed = urls.filter { InternalDrivePolicy.allows($0) }
+            guard !allowed.isEmpty else {
+                invalidAppMessage = "Choose an app on this Mac's internal startup drive. External drives and network volumes are excluded."
+                return
+            }
+            enqueueAndInvestigate(allowed, scope: .appData)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var principalWordmarkItem: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .principal) {
+                ChuckItWordmark(size: 16, weight: .bold)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .principal) {
+                ChuckItWordmark(size: 16, weight: .bold)
+            }
+        }
+    }
+
+    private func enqueueAndInvestigate(_ urls: [URL], scope: ScanScope) {
+        guard let first = urls.first else { return }
+        activeScope = scope
+        appQueue = Array(urls.dropFirst())
+        investigate(first, scope: scope)
+    }
+
+    private func advanceQueue() {
+        guard !appQueue.isEmpty else {
+            phase = .drop
+            return
+        }
+        let next = appQueue.removeFirst()
+        investigate(next, scope: activeScope)
     }
 
     // MARK: - The story beats
@@ -330,6 +405,9 @@ private struct DoneView: View {
     let trashedBytes: Int64
     let notices: [String]
     let restorable: [URL: URL]
+    var nextQueuedAppName: String? = nil
+    var queuedCount: Int = 0
+    var onNextQueued: (() -> Void)? = nil
     let onAgain: () -> Void
 
     @State private var showingPermissionHelp = false
@@ -581,10 +659,17 @@ private struct DoneView: View {
                     }
                     .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite))
 
-                    Button(action: onAgain) {
-                        Label("Chuck Another App", systemImage: "plus")
+                    if let nextName = nextQueuedAppName, let onNextQueued {
+                        Button(action: onNextQueued) {
+                            Label("Next: \(nextName)" + (queuedCount > 1 ? " (+\(queuedCount - 1))" : ""), systemImage: "arrow.right.circle.fill")
+                        }
+                        .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
+                    } else {
+                        Button(action: onAgain) {
+                            Label("Chuck Another App", systemImage: "plus")
+                        }
+                        .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
                     }
-                    .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
                 }
                 .padding(.top, ChuckSpace.xs)
             }
@@ -592,6 +677,7 @@ private struct DoneView: View {
             .padding(.vertical, ChuckSpace.l)
         }
         .onAppear {
+            if trashedCount > 0 { ChuckMotion.chime() }
             guard !reduceMotion else { shownBytes = Double(trashedBytes); return }
             withAnimation(ChuckMotion.roll.delay(0.15)) { shownBytes = Double(trashedBytes) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -681,9 +767,19 @@ private struct ChuckHistorySheet: View {
         .padding(ChuckSpace.l)
         .frame(width: 540)
         .background(ChuckItPalette.surround)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(ChuckTheme.current.colorScheme)
         .onAppear {
             logText = (try? String(contentsOf: ChuckHistory.logURL, encoding: .utf8)) ?? ""
+        }
+    }
+}
+
+private struct HideWindowTitleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.toolbar(removing: .title)
+        } else {
+            content
         }
     }
 }

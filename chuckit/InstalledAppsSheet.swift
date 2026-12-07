@@ -187,7 +187,7 @@ struct InstalledAppsSheet: View {
         .padding(ChuckSpace.l)
         .frame(width: 520)
         .background(ChuckItPalette.surround)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(ChuckTheme.current.colorScheme)
         .task {
             // Phase 1: Instant metadata + Spotlight cached sizes (~20–40 ms total).
             let discovered = await Self.discoverAppsFast()

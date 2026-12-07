@@ -1,36 +1,147 @@
 // RFO2 — Wordmark.swift
-// RFO2 — Shared visual branding and crisp light Apple/Google palette for the app screens.
+// RFO2 — Shared visual branding, 4 selectable Studio Themes, and adaptive palette.
 // RFO2 — The wordmark is composed from text, so it scales with the requested font
-// RFO2 — size and keeps the chuck/it color treatment consistent.
+// RFO2 — size and keeps the chuck/it color treatment consistent across themes.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
 
 import SwiftUI
 
+enum ChuckTheme: String, CaseIterable, Identifiable {
+    case classicStudio = "Classic Studio"
+    case midnightAlley = "Midnight Alley"
+    case warmPaper = "Warm Paper"
+    case mintClean = "Mint Clean"
+
+    static let defaultsKey = "chuckitTheme"
+
+    var id: String { rawValue }
+
+    var colorScheme: ColorScheme {
+        self == .midnightAlley ? .dark : .light
+    }
+
+    var swatchColor: Color {
+        switch self {
+        case .classicStudio: Color(red: 0.961, green: 0.966, blue: 0.975)
+        case .midnightAlley: Color(red: 0.11, green: 0.12, blue: 0.15)
+        case .warmPaper: Color(red: 0.975, green: 0.958, blue: 0.925)
+        case .mintClean: Color(red: 0.935, green: 0.972, blue: 0.955)
+        }
+    }
+
+    static var current: ChuckTheme {
+        let raw = UserDefaults.standard.string(forKey: defaultsKey) ?? ""
+        return ChuckTheme(rawValue: raw) ?? .classicStudio
+    }
+}
+
 enum ChuckItPalette {
-    // Crisp light porcelain canvas and pure elevated surfaces
-    static let titlebar = Color(red: 0.980, green: 0.984, blue: 0.990)
-    static let surround = Color(red: 0.961, green: 0.966, blue: 0.975)
-    static let dropArea = Color.white
-    static let surfaceMuted = Color(red: 0.935, green: 0.943, blue: 0.958)
+    static var titlebar: Color {
+        switch ChuckTheme.current {
+        case .classicStudio: Color(red: 0.980, green: 0.984, blue: 0.990)
+        case .midnightAlley: Color(red: 0.10, green: 0.11, blue: 0.135)
+        case .warmPaper: Color(red: 0.984, green: 0.972, blue: 0.946)
+        case .mintClean: Color(red: 0.955, green: 0.982, blue: 0.970)
+        }
+    }
 
-    // Borders & dividers
-    static let hairline = Color.black.opacity(0.075)
-    static let hairlineStrong = Color.black.opacity(0.13)
+    static var surround: Color {
+        switch ChuckTheme.current {
+        case .classicStudio: Color(red: 0.961, green: 0.966, blue: 0.975)
+        case .midnightAlley: Color(red: 0.085, green: 0.095, blue: 0.118)
+        case .warmPaper: Color(red: 0.966, green: 0.948, blue: 0.916)
+        case .mintClean: Color(red: 0.928, green: 0.966, blue: 0.950)
+        }
+    }
 
-    // Refined accessible ink hierarchy
-    static let inkPrimary = Color(red: 0.11, green: 0.125, blue: 0.16)
-    static let inkSecondary = Color(red: 0.39, green: 0.425, blue: 0.49)
-    static let inkTertiary = Color(red: 0.56, green: 0.59, blue: 0.65)
+    static var dropArea: Color {
+        switch ChuckTheme.current {
+        case .classicStudio: Color.white
+        case .midnightAlley: Color(red: 0.135, green: 0.148, blue: 0.180)
+        case .warmPaper: Color(red: 0.996, green: 0.990, blue: 0.976)
+        case .mintClean: Color(red: 0.988, green: 0.998, blue: 0.994)
+        }
+    }
 
-    // Brand & semantic accents
-    static let brandRed = Color(red: 0.89, green: 0.21, blue: 0.20)
-    static let brandRedSoft = Color(red: 0.89, green: 0.21, blue: 0.20).opacity(0.09)
-    static let mascotBlue = Color(red: 0.08, green: 0.45, blue: 0.95)
-    static let mascotBlueSoft = Color(red: 0.08, green: 0.45, blue: 0.95).opacity(0.09)
-    static let successGreen = Color(red: 0.10, green: 0.60, blue: 0.34)
-    static let successGreenSoft = Color(red: 0.10, green: 0.60, blue: 0.34).opacity(0.10)
-    static let warningAmber = Color(red: 0.84, green: 0.46, blue: 0.04)
-    static let warningAmberSoft = Color(red: 0.84, green: 0.46, blue: 0.04).opacity(0.10)
+    static var surfaceMuted: Color {
+        switch ChuckTheme.current {
+        case .classicStudio: Color(red: 0.935, green: 0.943, blue: 0.958)
+        case .midnightAlley: Color(red: 0.185, green: 0.200, blue: 0.240)
+        case .warmPaper: Color(red: 0.932, green: 0.908, blue: 0.870)
+        case .mintClean: Color(red: 0.878, green: 0.938, blue: 0.912)
+        }
+    }
+
+    static var hairline: Color {
+        ChuckTheme.current == .midnightAlley ? Color.white.opacity(0.11) : Color.black.opacity(0.075)
+    }
+
+    static var hairlineStrong: Color {
+        ChuckTheme.current == .midnightAlley ? Color.white.opacity(0.20) : Color.black.opacity(0.13)
+    }
+
+    static var inkPrimary: Color {
+        switch ChuckTheme.current {
+        case .classicStudio: Color(red: 0.11, green: 0.125, blue: 0.16)
+        case .midnightAlley: Color(red: 0.95, green: 0.96, blue: 0.98)
+        case .warmPaper: Color(red: 0.16, green: 0.13, blue: 0.11)
+        case .mintClean: Color(red: 0.08, green: 0.18, blue: 0.15)
+        }
+    }
+
+    static var inkSecondary: Color {
+        switch ChuckTheme.current {
+        case .classicStudio: Color(red: 0.39, green: 0.425, blue: 0.49)
+        case .midnightAlley: Color(red: 0.67, green: 0.71, blue: 0.78)
+        case .warmPaper: Color(red: 0.44, green: 0.39, blue: 0.35)
+        case .mintClean: Color(red: 0.27, green: 0.43, blue: 0.38)
+        }
+    }
+
+    static var inkTertiary: Color {
+        switch ChuckTheme.current {
+        case .classicStudio: Color(red: 0.56, green: 0.59, blue: 0.65)
+        case .midnightAlley: Color(red: 0.50, green: 0.54, blue: 0.62)
+        case .warmPaper: Color(red: 0.58, green: 0.53, blue: 0.48)
+        case .mintClean: Color(red: 0.44, green: 0.58, blue: 0.53)
+        }
+    }
+
+    static var brandRed: Color {
+        switch ChuckTheme.current {
+        case .classicStudio, .mintClean: Color(red: 0.89, green: 0.21, blue: 0.20)
+        case .midnightAlley: Color(red: 0.98, green: 0.32, blue: 0.30)
+        case .warmPaper: Color(red: 0.84, green: 0.24, blue: 0.18)
+        }
+    }
+
+    static var brandRedSoft: Color { brandRed.opacity(ChuckTheme.current == .midnightAlley ? 0.18 : 0.09) }
+
+    static var mascotBlue: Color {
+        switch ChuckTheme.current {
+        case .classicStudio, .warmPaper: Color(red: 0.08, green: 0.45, blue: 0.95)
+        case .midnightAlley: Color(red: 0.32, green: 0.64, blue: 1.0)
+        case .mintClean: Color(red: 0.06, green: 0.54, blue: 0.44)
+        }
+    }
+
+    static var mascotBlueSoft: Color { mascotBlue.opacity(ChuckTheme.current == .midnightAlley ? 0.18 : 0.09) }
+
+    static var successGreen: Color {
+        ChuckTheme.current == .midnightAlley
+            ? Color(red: 0.24, green: 0.80, blue: 0.50)
+            : Color(red: 0.10, green: 0.60, blue: 0.34)
+    }
+
+    static var successGreenSoft: Color { successGreen.opacity(ChuckTheme.current == .midnightAlley ? 0.18 : 0.10) }
+
+    static var warningAmber: Color {
+        ChuckTheme.current == .midnightAlley
+            ? Color(red: 0.98, green: 0.68, blue: 0.22)
+            : Color(red: 0.84, green: 0.46, blue: 0.04)
+    }
+
+    static var warningAmberSoft: Color { warningAmber.opacity(ChuckTheme.current == .midnightAlley ? 0.18 : 0.10) }
 }
 
 struct ChuckItWordmark: View {

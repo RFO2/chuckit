@@ -117,7 +117,7 @@ struct DeletionConfirmationSheet: View {
         .padding(ChuckSpace.l)
         .frame(width: 480)
         .background(ChuckItPalette.surround)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(ChuckTheme.current.colorScheme)
         .onAppear { reviewedItems = false }
     }
 }

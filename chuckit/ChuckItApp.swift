@@ -7,8 +7,24 @@
 import AppKit
 import SwiftUI
 
+final class ChuckItAppDelegate: NSObject, NSApplicationDelegate {
+    static let openAppsNotification = Notification.Name("chuckitOpenDroppedApps")
+
+    /// RFO2 — Supports dragging one or more .app bundles straight onto Chuckit's Dock icon.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let apps = urls
+            .map { (try? URL(resolvingAliasFileAt: $0)) ?? $0 }
+            .filter { $0.isFileURL && $0.pathExtension.lowercased() == "app" }
+        guard !apps.isEmpty else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        NotificationCenter.default.post(name: Self.openAppsNotification, object: apps)
+    }
+}
+
 @main
 struct ChuckItApp: App {
+    @NSApplicationDelegateAdaptor(ChuckItAppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -31,7 +47,9 @@ struct ChuckItApp: App {
                 Button("Full Disk Access…") {
                     NotificationCenter.default.post(name: FullDiskAccess.showNotification, object: nil)
                 }
-                LidSoundToggle()
+                QuickChuckToggle()
+                SoundEffectsToggle()
+                ThemeMenuPicker()
             }
             CommandGroup(replacing: .newItem) {
                 Button("Installed Applications…") {
@@ -57,8 +75,34 @@ struct ChuckItApp: App {
     }
 }
 
-/// RFO2 — App menu › Lid Sound. On by default; stored in UserDefaults.
-private struct LidSoundToggle: View {
+/// RFO2 — App menu › Sound Effects. On by default; stored in UserDefaults.
+private struct SoundEffectsToggle: View {
     @AppStorage(ChuckMotion.soundDefaultsKey) private var enabled = true
-    var body: some View { Toggle("Lid Sound", isOn: $enabled) }
+    var body: some View { Toggle("Sound Effects", isOn: $enabled) }
+}
+
+/// RFO2 — App menu › Quick Chuck (1-click move to recoverable Trash).
+private struct QuickChuckToggle: View {
+    @AppStorage(ChuckMotion.quickChuckDefaultsKey) private var enabled = false
+    var body: some View { Toggle("Quick Chuck (Skip Extra Confirm)", isOn: $enabled) }
+}
+
+/// RFO2 — App menu › Theme submenu for switching Chuckit's 4 studio finishes.
+private struct ThemeMenuPicker: View {
+    @AppStorage(ChuckTheme.defaultsKey) private var selected = ChuckTheme.classicStudio.rawValue
+    var body: some View {
+        Menu("Theme") {
+            ForEach(ChuckTheme.allCases) { theme in
+                Button {
+                    selected = theme.rawValue
+                } label: {
+                    if selected == theme.rawValue {
+                        Label(theme.rawValue, systemImage: "checkmark")
+                    } else {
+                        Text(theme.rawValue)
+                    }
+                }
+            }
+        }
+    }
 }

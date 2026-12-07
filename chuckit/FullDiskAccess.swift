@@ -218,7 +218,7 @@ struct FullDiskAccessOnboarding: View {
         .padding(ChuckSpace.xl)
         .frame(width: 460)
         .background(ChuckItPalette.surround)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(ChuckTheme.current.colorScheme)
         .animation(reduceMotion ? ChuckMotion.fade : ChuckMotion.screen, value: openedSettings)
         .onReceive(poll) { _ in recheck() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

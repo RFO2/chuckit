@@ -92,7 +92,7 @@ flowchart TD
 
 ## Build and verify
 
-**RFO2 —** Open `chuckit.xcodeproj` from the repository root with Xcode 27 or later. Use the shared `chuckit` scheme and My Mac destination. The current deployment target is macOS 27.0. Choose your signing team for your own builds. `ChuckitInfo.plist` and `Chuckit.entitlements` are configuration inputs at the repository root.
+**RFO2 —** Open `chuckit.xcodeproj` from the repository root with Xcode 16 or later. Use the shared `chuckit` scheme and My Mac destination. The current deployment target is macOS 14.0. Choose your signing team for your own builds. `ChuckitInfo.plist`, `chuckit/PrivacyInfo.xcprivacy`, and `Chuckit.entitlements` are configuration inputs.
 
 ```sh
 bash Tests/run-tests.sh
@@ -107,3 +107,18 @@ bash Tests/run-tests.sh
 **RFO2 —** The project, source, tests, README and license now share one Git root. Keep generated test/build output and local Xcode session files out of Git. The shared scheme belongs in Git; `xcuserdata` does not. The folder consolidation preserved existing history and staged work, with a full backup outside this repository.
 
 **RFO2 —** Before a public app release, validate a distribution build. Publishing source to GitHub and shipping a signed, notarized application are separate milestones. The LICENSE retains the owner's usage terms; this cleanup does not change them.
+
+---
+
+## Consolidated Project Log
+
+# Chuckit — Project log
+
+
+## October 26, 2026 — RFO2 maintenance review
+
+- Reviewed the local working copy and added/standardized explanatory source comments with the RFO2 signature. Historical authorship markers were retained.
+- Generated files, dependency sources, backups, private deployment snapshots, credentials, and historical runtime/build logs were excluded from comment rewriting.
+- Fixed regression fixture isolation: temporary fixture trees now live outside Desktop/Documents, which removal policy intentionally protects. Tests use a process-local privacy preference override and restore it; persisted app settings are unchanged.
+- Verification: complete disposable-fixture regression runner passed; unsigned macOS app/widget build passed; project/plist validation passed. No real applications were removed.
+- Real Finder/Full Disk Access prompts, signed distribution/notarization, and user-interface behavior remain separate integration checks.

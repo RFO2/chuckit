@@ -11,6 +11,7 @@ import SwiftUI
 /// RFO2 — anything — it just reports back which files the user kept checked.
 struct ReviewView: View {
     let result: ScanResult
+    var queuedCount: Int = 0
     /// RFO2 — Called with the checked files when the user pulls the trigger.
     var onChuck: ([RelatedFile]) -> Void
     var onBack: () -> Void
@@ -36,16 +37,20 @@ struct ReviewView: View {
     @State private var searchQuery = ""
     @State private var isAppRunning = false
     @State private var hoveredRowID: UUID?
+    @FocusState private var searchFocused: Bool
+    @AppStorage(ChuckMotion.quickChuckDefaultsKey) private var quickChuck = false
 
     private let homePath = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
 
     init(
         result: ScanResult,
+        queuedCount: Int = 0,
         onChuck: @escaping ([RelatedFile]) -> Void,
         onBack: @escaping () -> Void,
         onRescan: (() -> Void)? = nil
     ) {
         self.result = result
+        self.queuedCount = queuedCount
         self.onChuck = onChuck
         self.onBack = onBack
         self.onRescan = onRescan
@@ -203,6 +208,15 @@ struct ReviewView: View {
 
             Spacer(minLength: 8)
 
+            if queuedCount > 0 {
+                ChuckBadge(
+                    text: "+\(queuedCount) queued",
+                    icon: "square.stack.fill",
+                    tint: ChuckItPalette.mascotBlue,
+                    background: ChuckItPalette.mascotBlueSoft
+                )
+            }
+
             Button {
                 onBack()
             } label: {
@@ -300,6 +314,7 @@ struct ReviewView: View {
                     TextField("Filter…", text: $searchQuery)
                         .textFieldStyle(.plain)
                         .font(.caption)
+                        .focused($searchFocused)
                         .frame(width: 112)
                     if !searchQuery.isEmpty {
                         Button {
@@ -480,7 +495,7 @@ struct ReviewView: View {
                     Text("·")
                         .font(.caption2)
                         .foregroundColor(ChuckItPalette.inkTertiary.opacity(0.6))
-                    Text(file.evidence)
+                    Text(friendlyEvidence(for: file))
                         .font(.caption2)
                         .foregroundColor(ChuckItPalette.inkSecondary)
                         .lineLimit(1)
@@ -608,19 +623,41 @@ struct ReviewView: View {
                         .font(.caption)
                         .foregroundColor(ChuckItPalette.inkSecondary)
                 }
-                Text("Moves to macOS Trash — recoverable with Put Back or Undo.")
-                    .font(.caption2)
-                    .foregroundColor(ChuckItPalette.inkTertiary)
+                HStack(spacing: 8) {
+                    Text("Moves to Trash. Undo anytime.")
+                        .font(.caption2)
+                        .foregroundColor(ChuckItPalette.inkTertiary)
+                    Toggle("Quick Chuck", isOn: $quickChuck)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.mini)
+                        .font(.caption2.weight(.medium))
+                        .foregroundColor(ChuckItPalette.inkSecondary)
+                        .accessibilityLabel("Quick Chuck")
+                        .accessibilityHint("Skips the extra confirmation sheet and moves checked items straight to recoverable Trash.")
+                        .help("Skip the extra confirmation sheet and move checked items directly to recoverable Trash.")
+                    if quickChuck {
+                        ChuckBadge(
+                            text: "Skips confirm",
+                            icon: "bolt.fill",
+                            tint: ChuckItPalette.warningAmber,
+                            background: ChuckItPalette.warningAmberSoft
+                        )
+                    }
+                }
             }
 
             Spacer()
 
             Button {
-                guard !selected.isEmpty else { return }
-                pendingDeletion = DeletionSelection(files: selected)
+                guard !selected.isEmpty, !searchFocused else { return }
+                if quickChuck {
+                    onChuck(selected)
+                } else {
+                    pendingDeletion = DeletionSelection(files: selected)
+                }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "trash.fill")
+                    Image(systemName: quickChuck ? "bolt.fill" : "trash.fill")
                         .font(.system(size: 12, weight: .semibold))
                     HStack(spacing: 0) {
                         Text("chuck")
@@ -633,11 +670,25 @@ struct ReviewView: View {
             .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
             .disabled(selected.isEmpty)
             .keyboardShortcut(.delete, modifiers: .command)
+            .accessibilityLabel(quickChuck ? "Quick Chuck selected items to Trash" : "Review and move selected items to Trash")
         }
         .glassCard(padding: 14)
     }
 
     // MARK: - Helpers
+
+    private func friendlyEvidence(for file: RelatedFile) -> String {
+        switch file.evidence {
+        case "Matches app or helper identifier":
+            return "Verified match for this app's identifier"
+        case "Shared app group — review before selecting":
+            return "Shared group data - check before removing"
+        case "Name match only — review before selecting":
+            return "Name match only - review before removing"
+        default:
+            return file.evidence
+        }
+    }
 
     private func abbreviatedPath(for url: URL) -> String {
         let path = url.standardizedFileURL.path
