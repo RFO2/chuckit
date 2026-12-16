@@ -56,8 +56,8 @@ enum ChuckMotion {
 }
 
 /// RFO2 — The ChuckCan image drawn as a body plus a hinged lid cut from the same art,
-/// RFO2 — so it stays pixel-identical at rest. lidOpen 0...1, tilt in degrees, plus optional
-/// RFO2 — 120Hz squash-and-stretch and 3D yaw turn for the omnidirectional gobbling arena.
+/// RFO2 — so it stays pixel-identical at rest. lidOpen 0...1, tilt in degrees, directional
+/// RFO2 — lidOpensRight hinge, plus 120Hz squash-and-stretch and 3D yaw for omnidirectional gobbling.
 struct ChuckCanFigure: View {
     var width: CGFloat
     var lidOpen: Double = 0
@@ -65,13 +65,37 @@ struct ChuckCanFigure: View {
     var squashX: CGFloat = 1
     var squashY: CGFloat = 1
     var yaw: Double = 0
+    var lidOpensRight: Bool = false
+    var suctionGlow: Color = .clear
 
     /// RFO2 — Fraction of the artwork height occupied by the lid and rim.
     private let lidFraction: CGFloat = 0.345
     private var height: CGFloat { width * 534 / 400 }
 
     var body: some View {
+        let hingeAnchor = UnitPoint(x: lidOpensRight ? 0.07 : 0.93, y: lidFraction)
+        let lidAngle = (lidOpensRight ? 42.0 : -42.0) * lidOpen
+
         ZStack(alignment: .top) {
+            // RFO2 — Subtle glowing inner chute cavity revealed as Chuck's hinged lid snaps open.
+            if lidOpen > 0.12 {
+                Ellipse()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                suctionGlow.opacity(0.45 * lidOpen),
+                                Color.black.opacity(0.55 * lidOpen),
+                                Color.clear
+                            ],
+                            center: .center,
+                            startRadius: 2,
+                            endRadius: width * 0.36
+                        )
+                    )
+                    .frame(width: width * 0.62, height: height * 0.15)
+                    .offset(y: height * (lidFraction - 0.05))
+            }
+
             art
                 .mask(alignment: .bottom) {
                     Rectangle().frame(height: height * (1 - lidFraction) + 1)
@@ -81,9 +105,8 @@ struct ChuckCanFigure: View {
                     Rectangle().frame(height: height * lidFraction)
                 }
                 // RFO2 — The shadow deepens as the lid lifts away from the rim.
-                .shadow(color: .black.opacity(0.24 * lidOpen), radius: 7 * lidOpen, y: 3.5 * lidOpen)
-                .rotationEffect(.degrees(-38 * lidOpen),
-                                anchor: UnitPoint(x: 0.93, y: lidFraction))
+                .shadow(color: .black.opacity(0.26 * lidOpen), radius: 7 * lidOpen, y: 3.5 * lidOpen)
+                .rotationEffect(.degrees(lidAngle), anchor: hingeAnchor)
                 .offset(y: -5.5 * lidOpen)
         }
         .frame(width: width, height: height)

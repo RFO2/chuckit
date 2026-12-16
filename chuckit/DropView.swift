@@ -33,6 +33,10 @@ struct DropView: View {
     @State private var dropIcon: NSImage?
     @State private var iconFallen = false
     @State private var isChucking = false
+    // RFO2 — Drives the alive 120Hz idle breath and chomp dust puff on app drop.
+    @State private var idleStartedAt = Date()
+    @State private var dropPuffTrigger = 0
+    @State private var dropSquash = false
     @AppStorage("hasSeenFullDiskAccessSetup") private var hasSeenFullDiskAccessSetup = false
 
     var body: some View {
@@ -57,27 +61,51 @@ struct DropView: View {
                     .animation(ChuckMotion.hover, value: isTargeted)
 
                 VStack(spacing: 14) {
-                    // Interactive mascot with grounded contact shadow
-                    ZStack(alignment: .bottom) {
-                        Ellipse()
-                            .fill(Color.black.opacity(0.09))
-                            .frame(width: 92, height: 14)
-                            .blur(radius: 5)
-                            .offset(y: 4)
+                    // RFO2 — Interactive mascot with 120Hz living idle breath, curious lid peek, and grounded shadow.
+                    TimelineView(.animation(paused: reduceMotion || isTargeted || isChucking)) { context in
+                        let t = max(0, context.date.timeIntervalSince(idleStartedAt))
+                        let breath = reduceMotion || isTargeted || isChucking ? 0.0 : sin(t * 2.3)
+                        // Subtle curious lid peek every ~4.6 seconds while idle.
+                        let peekCycle = t.truncatingRemainder(dividingBy: 4.6)
+                        let idlePeek = (!reduceMotion && !isTargeted && !isChucking && !isHoveringCard && peekCycle > 3.7 && peekCycle < 4.35)
+                            ? 0.14 * sin(((peekCycle - 3.7) / 0.65) * .pi)
+                            : 0.0
+                        let effectiveLid = max(lidOpen, idlePeek)
+                        let effectiveTilt: Double = (isTargeted && !reduceMotion && !isChucking)
+                            ? -4
+                            : ((isHoveringCard && !reduceMotion && !isChucking) ? hoverTilt : breath * 1.1)
 
-                        ChuckCanFigure(
-                            width: 120,
-                            lidOpen: lidOpen,
-                            tilt: (isTargeted && !reduceMotion && !isChucking) ? -4 : ((isHoveringCard && !reduceMotion && !isChucking) ? hoverTilt : 0)
-                        )
-                        .scaleEffect(isTargeted && !reduceMotion ? 1.045 : 1.0)
-                        .animation(ChuckMotion.hover, value: isTargeted)
-                        .overlay(alignment: .top) {
-                            if let dropIcon {
-                                FlyingAppIcon(image: dropIcon)
-                                    .scaleEffect(iconFallen ? 0.18 : 1)
-                                    .offset(y: iconFallen ? 18 : -64)
-                                    .opacity(iconFallen ? 0 : 1)
+                        ZStack(alignment: .bottom) {
+                            Ellipse()
+                                .fill(Color.black.opacity(0.09))
+                                .frame(width: 92 - CGFloat(breath * 2.5), height: 14)
+                                .blur(radius: 5)
+                                .offset(y: 4)
+
+                            ChuckCanFigure(
+                                width: 120,
+                                lidOpen: effectiveLid,
+                                tilt: effectiveTilt,
+                                squashX: dropSquash ? 1.12 : CGFloat(1.0 - breath * 0.012),
+                                squashY: dropSquash ? 0.89 : CGFloat(1.0 + breath * 0.014),
+                                lidOpensRight: effectiveTilt > 0.5,
+                                suctionGlow: isTargeted ? ChuckItPalette.mascotBlue : .clear
+                            )
+                            .offset(y: CGFloat(-breath * 2.0))
+                            .scaleEffect(isTargeted && !reduceMotion ? 1.055 : 1.0)
+                            .animation(ChuckMotion.hover, value: isTargeted)
+                            .animation(.spring(duration: 0.24, bounce: 0.45), value: dropSquash)
+                            .overlay(alignment: .top) {
+                                DustPuffs(trigger: dropPuffTrigger)
+                                    .offset(y: 12)
+                            }
+                            .overlay(alignment: .top) {
+                                if let dropIcon {
+                                    FlyingAppIcon(image: dropIcon)
+                                        .scaleEffect(iconFallen ? 0.18 : 1)
+                                        .offset(y: iconFallen ? 18 : -64)
+                                        .opacity(iconFallen ? 0 : 1)
+                                }
                             }
                         }
                     }
@@ -332,7 +360,11 @@ struct DropView: View {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
             withAnimation(ChuckMotion.lidSnap) { lidOpen = 0 }
+            // RFO2 — Tactile squash-and-stretch chomp recoil and dust puff on app drop.
+            dropSquash = true
+            dropPuffTrigger += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { ChuckMotion.thunk() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { dropSquash = false }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
             dropIcon = nil

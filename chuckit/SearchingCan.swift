@@ -6,6 +6,7 @@
 // RFO2 — inside uncapped TimelineView(.animation) so ProMotion displays stay locked at 120fps.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
 
+import AppKit
 import SwiftUI
 
 /// RFO2 — Visual mood for the 120Hz gobbling arena and arcade status gauge.
@@ -46,6 +47,8 @@ enum ChuckActivityMode {
 /// RFO2 — Honors Reduce Motion with a calm centered ChuckCanFigure pose.
 struct ChuckItSearchingCan: View {
     var mode: ChuckActivityMode = .scanning
+    // RFO2 — Optional target app icon so mini app-icon shards spiral straight into Chuck's chute.
+    var targetIcon: NSImage? = nil
     var isVictory: Bool = false
     var victoryHeadline: String? = nil
     var victorySubline: String? = nil
@@ -94,14 +97,17 @@ struct ChuckItSearchingCan: View {
                             )
                         }
 
-                        // RFO2 — Articulated 3D ChuckCan driven smoothly at native 120Hz ProMotion refresh.
+                        // RFO2 — Articulated 3D ChuckCan driven smoothly at native 120Hz ProMotion refresh,
+                        // RFO2 — hinging his lid open toward whichever direction he is gobbling.
                         ChuckCanFigure(
                             width: baseCanWidth,
                             lidOpen: pose.lidOpen,
                             tilt: pose.tilt,
                             squashX: pose.squashX * pose.depthScale,
                             squashY: pose.squashY * pose.depthScale,
-                            yaw: pose.yaw
+                            yaw: pose.yaw,
+                            lidOpensRight: pose.facingRight,
+                            suctionGlow: isVictory ? ChuckItPalette.successGreen : mode.secondaryAccent
                         )
                         .shadow(
                             color: (isVictory ? ChuckItPalette.successGreen : mode.primaryAccent)
@@ -160,6 +166,7 @@ struct ChuckItSearchingCan: View {
         var squashX: CGFloat
         var squashY: CGFloat
         var depthScale: CGFloat
+        var facingRight: Bool
         var beatIndex: Int
         var beatPhase: Double
         var fromPoint: CGPoint
@@ -241,6 +248,7 @@ struct ChuckItSearchingCan: View {
                 squashX: CGFloat(1.0 - 0.10 * bounce),
                 squashY: CGFloat(1.0 + 0.12 * bounce),
                 depthScale: 1.08,
+                facingRight: false,
                 beatIndex: beatIndex,
                 beatPhase: u,
                 fromPoint: from,
@@ -292,6 +300,8 @@ struct ChuckItSearchingCan: View {
         // Subtle 2.5D depth scaling as Chuck swoops toward the front or back of the arena.
         let yNorm = max(-1, min(1, Double(pos.y) / 48.0))
         let depthScale = CGFloat(0.90 + 0.16 * ((yNorm + 1.0) * 0.5))
+        // RFO2 — Open the hinged lid toward the horizontal direction Chuck is lunging.
+        let facingRight = (to.x - from.x) > 0
 
         return MascotPose(
             position: pos,
@@ -302,6 +312,7 @@ struct ChuckItSearchingCan: View {
             squashX: squashX,
             squashY: squashY,
             depthScale: depthScale,
+            facingRight: facingRight,
             beatIndex: beatIndex,
             beatPhase: u,
             fromPoint: from,
@@ -434,10 +445,18 @@ struct ChuckItSearchingCan: View {
                 accent2: accent
             )
 
-            // 5. Chomp burst sparks & rim puffs right as Chuck snaps shut (u: 0.63 -> 0.98)
+            // 5. Chomp burst sparks, rim puffs, and floating arcade popups right on snap (u: 0.63 -> 0.98)
             if pose.beatPhase >= 0.63 {
                 let burstT = min(1.0, (pose.beatPhase - 0.63) / 0.35)
                 drawChompBurst(
+                    in: &gc,
+                    origin: mouthPoint,
+                    seed: pose.beatIndex,
+                    t: burstT,
+                    accent: accent,
+                    accent2: accent2
+                )
+                drawArcadeChompPopup(
                     in: &gc,
                     origin: mouthPoint,
                     seed: pose.beatIndex,
@@ -510,16 +529,30 @@ struct ChuckItSearchingCan: View {
                 )
             }
 
-            drawLeftoverGlyph(
-                in: &gc,
-                at: drawPt,
-                kind: (i + beatIndex) % 3,
-                scale: scale,
-                rotation: Angle.degrees(Double(i * 27) + elapsed * 75),
-                alpha: alpha,
-                accent: accent,
-                accent2: accent2
-            )
+            // RFO2 — During trashing (and one hero token per scan cluster), draw the real target app icon spiraling in.
+            let isHeroAppToken = targetIcon != nil && (mode == .trashing ? (i % 2 == 0) : (i == 0))
+            if isHeroAppToken, let icon = targetIcon {
+                drawTargetIconPacket(
+                    in: &gc,
+                    icon: icon,
+                    at: drawPt,
+                    scale: scale,
+                    rotation: Angle.degrees(Double(i * 22) + elapsed * 95),
+                    alpha: alpha,
+                    accent2: accent2
+                )
+            } else {
+                drawLeftoverGlyph(
+                    in: &gc,
+                    at: drawPt,
+                    kind: (i + beatIndex) % 3,
+                    scale: scale,
+                    rotation: Angle.degrees(Double(i * 27) + elapsed * 75),
+                    alpha: alpha,
+                    accent: accent,
+                    accent2: accent2
+                )
+            }
         }
     }
 
@@ -592,6 +625,53 @@ struct ChuckItSearchingCan: View {
                 let spec = Path(ellipseIn: CGRect(x: -2.8, y: -3.2, width: 3.4, height: 3.4))
                 ctx.fill(spec, with: .color(Color.white.opacity(0.85 * alpha)))
             }
+        }
+    }
+
+    // RFO2 — Draws a mini glowing token of the actual target application spiraling into Chuck's chute.
+    private func drawTargetIconPacket(
+        in gc: inout GraphicsContext,
+        icon: NSImage,
+        at pt: CGPoint,
+        scale: CGFloat,
+        rotation: Angle,
+        alpha: Double,
+        accent2: Color
+    ) {
+        let resolved = gc.resolve(Image(nsImage: icon))
+        gc.drawLayer { ctx in
+            ctx.translateBy(x: pt.x, y: pt.y)
+            ctx.rotate(by: rotation)
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.opacity = alpha
+            let halo = Path(ellipseIn: CGRect(x: -12, y: -12, width: 24, height: 24))
+            ctx.fill(halo, with: .color(accent2.opacity(0.28)))
+            ctx.draw(resolved, in: CGRect(x: -9.5, y: -9.5, width: 19, height: 19))
+        }
+    }
+
+    // RFO2 — Crisp floating arcade popups rising off Chuck's rim on each chomp impact.
+    private func drawArcadeChompPopup(
+        in gc: inout GraphicsContext,
+        origin: CGPoint,
+        seed: Int,
+        t: Double,
+        accent: Color,
+        accent2: Color
+    ) {
+        let words = mode == .scanning
+            ? ["+1", "FOUND!", "PING!", "CHOMP!", "SCAN+"]
+            : ["CHOMP!", "GONE!", "ZAP!", "CLEAN!", "POW!"]
+        let label = words[((seed % words.count) + words.count) % words.count]
+        let rise = CGFloat(14 + 30 * (1 - pow(1 - t, 2)))
+        let alpha = t < 0.22 ? (t / 0.22) : max(0, 1 - (t - 0.22) / 0.78)
+        let popPoint = CGPoint(x: origin.x + CGFloat(seed % 2 == 0 ? 12 : -12), y: origin.y - rise)
+        let text = Text(label)
+            .font(.system(size: 11, weight: .black, design: .rounded))
+            .foregroundColor(seed % 2 == 0 ? accent2 : accent)
+        gc.drawLayer { ctx in
+            ctx.opacity = alpha
+            ctx.draw(ctx.resolve(text), at: popPoint, anchor: .center)
         }
     }
 
@@ -689,51 +769,72 @@ struct ChuckVictoryBanner: View {
     }
 
     var body: some View {
-        VStack(spacing: 5) {
-            Text(headline)
-                .font(.system(size: 38, weight: .black, design: .rounded))
-                .tracking(1.4)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.88, green: 1.0, blue: 0.92),
-                            Color(red: 0.24, green: 0.96, blue: 0.54),
-                            Color(red: 0.06, green: 0.76, blue: 0.36)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .shadow(color: Color(red: 0.04, green: 0.36, blue: 0.16).opacity(0.85), radius: 2, y: 2.5)
-                .shadow(color: Color(red: 0.12, green: 0.90, blue: 0.46).opacity(0.65), radius: 14, y: 0)
+        ZStack {
+            // RFO2 — Rotating soft emerald sunburst glow behind the victory lettering for arcade punch.
+            Canvas { gc, size in
+                let c = CGPoint(x: size.width * 0.5, y: size.height * 0.48)
+                let rayCount = 12
+                let spin = age * 0.65
+                for i in 0..<rayCount {
+                    let a0 = spin + Double(i) * (2.0 * .pi / Double(rayCount))
+                    let a1 = a0 + 0.16
+                    var ray = Path()
+                    ray.move(to: c)
+                    ray.addLine(to: CGPoint(x: c.x + CGFloat(cos(a0) * 150), y: c.y + CGFloat(sin(a0) * 90)))
+                    ray.addLine(to: CGPoint(x: c.x + CGFloat(cos(a1) * 150), y: c.y + CGFloat(sin(a1) * 90)))
+                    ray.closeSubpath()
+                    gc.fill(ray, with: .color(Color(red: 0.16, green: 0.92, blue: 0.48).opacity(0.18)))
+                }
+            }
+            .frame(width: 340, height: 140)
+            .allowsHitTesting(false)
 
-            if let subline {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.caption.weight(.bold))
-                    Text(subline)
-                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.08, green: 0.66, blue: 0.34),
-                                    Color(red: 0.05, green: 0.52, blue: 0.27)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+            VStack(spacing: 5) {
+                Text(headline)
+                    .font(.system(size: 40, weight: .black, design: .rounded))
+                    .tracking(1.6)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.92, green: 1.0, blue: 0.94),
+                                Color(red: 0.24, green: 0.96, blue: 0.54),
+                                Color(red: 0.05, green: 0.76, blue: 0.36)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                )
-                .overlay {
-                    Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1)
+                    )
+                    .shadow(color: Color(red: 0.03, green: 0.28, blue: 0.12).opacity(0.92), radius: 2.5, y: 3)
+                    .shadow(color: Color(red: 0.12, green: 0.94, blue: 0.48).opacity(0.72), radius: 16, y: 0)
+
+                if let subline {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.caption.weight(.bold))
+                        Text(subline)
+                            .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.08, green: 0.68, blue: 0.35),
+                                        Color(red: 0.04, green: 0.52, blue: 0.26)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                    )
+                    .overlay {
+                        Capsule().strokeBorder(Color.white.opacity(0.50), lineWidth: 1)
+                    }
+                    .shadow(color: Color.black.opacity(0.26), radius: 8, y: 3)
                 }
-                .shadow(color: Color.black.opacity(0.24), radius: 8, y: 3)
             }
         }
         .scaleEffect(popScale)
@@ -819,6 +920,15 @@ struct ChuckArcadeHealthBar: View {
                                 radius: isVictory ? 14 : 8,
                                 y: 2
                             )
+
+                        // RFO2 — Classic video-game trailing "charge boost" ghost extending slightly ahead of the live fill.
+                        if !isVictory && clamped > 0.03 && clamped < 0.985 && !reduceMotion {
+                            let ghostWidth = min(w - 4, fillWidth + CGFloat(10 + 10 * pulse))
+                            barShape
+                                .fill(mode.secondaryAccent.opacity(0.32 + 0.14 * pulse))
+                                .frame(width: ghostWidth, height: h - 4)
+                                .padding(.leading, 2)
+                        }
 
                         // Liquid multi-stop health charge fill
                         if fillWidth > 0 {

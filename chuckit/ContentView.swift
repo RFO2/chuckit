@@ -405,6 +405,7 @@ private struct ScanProgressView: View {
             VStack(spacing: ChuckSpace.m) {
                 ChuckItSearchingCan(
                     mode: .scanning,
+                    targetIcon: BundleInspector.icon(for: target.url),
                     isVictory: stage.isVictory,
                     victoryHeadline: stage.victoryHeadline,
                     victorySubline: stage.victorySubline
@@ -506,6 +507,7 @@ private struct DeleteProgressView: View {
             VStack(spacing: ChuckSpace.m) {
                 ChuckItSearchingCan(
                     mode: .trashing,
+                    targetIcon: BundleInspector.icon(for: target.url),
                     isVictory: bridge.isVictory,
                     victoryHeadline: bridge.victoryHeadline,
                     victorySubline: bridge.victorySubline

@@ -161,6 +161,17 @@ struct ReviewView: View {
                 .shadow(color: Color.black.opacity(0.12), radius: 5, y: 2)
 
             VStack(alignment: .leading, spacing: 3) {
+                // RFO2 — Seamless handoff badge tying the green ALL FOUND! screen directly into ReviewView.
+                if !result.wasCancelled {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("ALL FOUND · HERE’S WHAT WE FOUND")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .tracking(0.8)
+                    }
+                    .foregroundColor(ChuckItPalette.successGreen)
+                }
                 HStack(spacing: 8) {
                     Text(result.target.name)
                         .font(.system(size: 19, weight: .bold, design: .rounded))
