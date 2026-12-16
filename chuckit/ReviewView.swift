@@ -340,7 +340,7 @@ struct ReviewView: View {
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
-                .background(Color.white, in: Capsule())
+                .background(ChuckItPalette.controlSurface, in: Capsule())
                 .overlay { Capsule().strokeBorder(ChuckItPalette.hairline, lineWidth: 1) }
 
                 // Sort menu
@@ -366,7 +366,7 @@ struct ReviewView: View {
                     .foregroundColor(ChuckItPalette.inkSecondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Color.white, in: Capsule())
+                    .background(ChuckItPalette.controlSurface, in: Capsule())
                     .overlay { Capsule().strokeBorder(ChuckItPalette.hairline, lineWidth: 1) }
                 }
                 .menuStyle(.borderlessButton)
@@ -409,8 +409,8 @@ struct ReviewView: View {
             .padding(.vertical, 4)
             .background {
                 if active {
-                    Capsule().fill(Color.white)
-                        .shadow(color: Color.black.opacity(0.07), radius: 2, y: 1)
+                    Capsule().fill(ChuckItPalette.controlSurface)
+                        .shadow(color: Color.black.opacity(ChuckTheme.current.isDark ? 0.24 : 0.07), radius: 2, y: 1)
                 }
             }
         }
@@ -524,7 +524,7 @@ struct ReviewView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(ChuckItPalette.inkSecondary)
                             .frame(width: 24, height: 24)
-                            .background(Color.white, in: Circle())
+                            .background(ChuckItPalette.controlSurface, in: Circle())
                             .overlay { Circle().strokeBorder(ChuckItPalette.hairline, lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
@@ -537,7 +537,7 @@ struct ReviewView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(ChuckItPalette.inkSecondary)
                             .frame(width: 24, height: 24)
-                            .background(Color.white, in: Circle())
+                            .background(ChuckItPalette.controlSurface, in: Circle())
                             .overlay { Circle().strokeBorder(ChuckItPalette.hairline, lineWidth: 1) }
                     }
                     .buttonStyle(.plain)

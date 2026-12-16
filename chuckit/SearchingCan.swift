@@ -1,23 +1,24 @@
 // RFO2 — SearchingCan.swift
-// RFO2 — True 120Hz ProMotion omnidirectional gobbling arena, arcade video-game health bar,
+// RFO2 — True 120Hz ProMotion App Muncher character theater, arcade video-game health bar,
 // RFO2 — and celebratory victory overlays shared by scanning and deletion screens.
-// RFO2 — All per-frame trajectories, velocity lean, 3D yaw, squash-and-stretch, hinged lid chomp,
-// RFO2 — particle crumbs, and liquid HUD shimmer evaluate analytically from elapsed display time
-// RFO2 — inside uncapped TimelineView(.animation) so ProMotion displays stay locked at 120fps.
+// RFO2 — Scanning choreographs Detective Chuck sweeping volumetric binocular beams, spotting
+// RFO2 — Finder folders & .plist files, grabbing overflowing piles, and building an Evidence Stack.
+// RFO2 — Deletion unleashes Hungry Monster Chuck with big expressive eyes and big sharp white teeth
+// RFO2 — devouring real file piles & target app icons with billowing cartoon smoke, sparks, and popups.
 // RFO2 — See DEVELOPMENT.md for the full workflow and file map.
 
 import AppKit
 import SwiftUI
 
-/// RFO2 — Visual mood for the 120Hz gobbling arena and arcade status gauge.
+/// RFO2 — Visual mood for the 120Hz App Muncher stage and segmented arcade status gauge.
 enum ChuckActivityMode {
     case scanning
     case trashing
 
     var beatDuration: TimeInterval {
         switch self {
-        case .scanning: return 0.78
-        case .trashing: return 0.56
+        case .scanning: return 2.60
+        case .trashing: return 0.78
         }
     }
 
@@ -30,25 +31,28 @@ enum ChuckActivityMode {
 
     var secondaryAccent: Color {
         switch self {
-        case .scanning: return Color(red: 0.14, green: 0.80, blue: 0.98)
-        case .trashing: return Color(red: 0.99, green: 0.62, blue: 0.14)
+        case .scanning: return Color(red: 0.16, green: 0.82, blue: 1.0)
+        case .trashing: return Color(red: 1.0, green: 0.64, blue: 0.18)
         }
     }
 
     var hudLabel: String {
         switch self {
         case .scanning: return "SCAN POWER"
-        case .trashing: return "CHUCK POWER"
+        case .trashing: return "MUNCH POWER"
         }
     }
 }
 
-/// RFO2 — Shared 120Hz ProMotion omnidirectional gobbling stage for scanning and Trash screens.
-/// RFO2 — Honors Reduce Motion with a calm centered ChuckCanFigure pose.
+/// RFO2 — Shared 120Hz ProMotion App Muncher cinema stage for scanning and Trash screens.
+/// RFO2 — Honors Reduce Motion with a calm centered monster pose and zero active timeline work.
 struct ChuckItSearchingCan: View {
     var mode: ChuckActivityMode = .scanning
-    // RFO2 — Optional target app icon so mini app-icon shards spiral straight into Chuck's chute.
+    // RFO2 — Target app icon drawn peeking in hidden drawers and spiraling straight into Chuck's jaw.
     var targetIcon: NSImage? = nil
+    // RFO2 — Optional live scan/munch telemetry so the physical file pile reflects real progress.
+    var foundCount: Int = 0
+    var progress: Double = 0
     var isVictory: Bool = false
     var victoryHeadline: String? = nil
     var victorySubline: String? = nil
@@ -57,22 +61,22 @@ struct ChuckItSearchingCan: View {
     @State private var startedAt = Date()
     @State private var victoryStartedAt: Date? = nil
 
-    private let stageWidth: CGFloat = 380
-    private let stageHeight: CGFloat = 216
-    private let baseCanWidth: CGFloat = 86
+    private let stageWidth: CGFloat = 412
+    private let stageHeight: CGFloat = 228
+    private let baseMonsterSize: CGFloat = 114
 
-    // RFO2 — 8-sector omnidirectional arena waypoints covering every compass direction
-    // RFO2 — (NE, W, SE, N, SW, E, NW, S) so Chuck sweeps and gobbles in every direction.
-    private static let waypoints: [CGPoint] = [
-        CGPoint(x: 0.82, y: -0.74),  // NE
-        CGPoint(x: -0.88, y: 0.10),  // W
-        CGPoint(x: 0.74, y: 0.78),   // SE
-        CGPoint(x: 0.06, y: -0.86),  // N
-        CGPoint(x: -0.80, y: 0.74),  // SW
-        CGPoint(x: 0.88, y: -0.06),  // E
-        CGPoint(x: -0.76, y: -0.76), // NW
-        CGPoint(x: -0.04, y: 0.82)   // S
+    // RFO2 — 6 balanced arena sectors for omnidirectional App Muncher deletion lunges.
+    private static let munchWaypoints: [CGPoint] = [
+        CGPoint(x: -116, y: 12),
+        CGPoint(x: 114, y: -12),
+        CGPoint(x: -102, y: -22),
+        CGPoint(x: 118, y: 20),
+        CGPoint(x: -120, y: 26),
+        CGPoint(x: 96, y: -20)
     ]
+
+    private static let folderLabels = ["Caches", "Support", "Prefs", "Logs", "Data", "Saved"]
+    private static let docTags = [".plist", ".bom", ".plist", ".log"]
 
     var body: some View {
         Group {
@@ -82,40 +86,53 @@ struct ChuckItSearchingCan: View {
                 TimelineView(.animation) { context in
                     let elapsed = max(0, context.date.timeIntervalSince(startedAt))
                     let victoryAge = victoryStartedAt.map { max(0, context.date.timeIntervalSince($0)) }
-                    let pose = evaluatePose(elapsed: elapsed, victoryAge: victoryAge)
+                    let frame = evaluateFrame(elapsed: elapsed, victoryAge: victoryAge)
 
                     ZStack {
-                        // RFO2 — Single GPU-accelerated Canvas for sonar ripples, swoosh trails,
-                        // RFO2 — 360° leftover packets, chomp sparks, contact shadow, and victory confetti.
+                        // RFO2 — Back layer: arcade backdrop, blueprint grid, sonar rings, binocular beams,
+                        // RFO2 — hidden discovery drawers, Evidence Pile, ambient feast piles, and contact shadow.
                         Canvas { gc, size in
-                            drawArena(
+                            drawStageBackdrop(
                                 in: &gc,
                                 size: size,
                                 elapsed: elapsed,
-                                pose: pose,
+                                frame: frame,
                                 victoryAge: victoryAge
                             )
                         }
 
-                        // RFO2 — Articulated 3D ChuckCan driven smoothly at native 120Hz ProMotion refresh,
-                        // RFO2 — hinging his lid open toward whichever direction he is gobbling.
-                        ChuckCanFigure(
-                            width: baseCanWidth,
-                            lidOpen: pose.lidOpen,
-                            tilt: pose.tilt,
-                            squashX: pose.squashX * pose.depthScale,
-                            squashY: pose.squashY * pose.depthScale,
-                            yaw: pose.yaw,
-                            lidOpensRight: pose.facingRight,
-                            suctionGlow: isVictory ? ChuckItPalette.successGreen : mode.secondaryAccent
+                        // RFO2 — Hero App Muncher cute monster character driven analytically at 120Hz.
+                        ChuckMonsterFigure(
+                            pose: frame.pose,
+                            size: baseMonsterSize,
+                            facingLeft: frame.facingLeft,
+                            tilt: frame.tilt,
+                            yaw: frame.yaw,
+                            squashX: frame.squashX * frame.scale,
+                            squashY: frame.squashY * frame.scale,
+                            mouthGlow: frame.mouthGlow,
+                            mouthGlowStrength: frame.mouthGlowStrength
                         )
                         .shadow(
                             color: (isVictory ? ChuckItPalette.successGreen : mode.primaryAccent)
-                                .opacity(isVictory ? 0.34 : 0.16),
-                            radius: isVictory ? 18 : 10,
-                            y: 4
+                                .opacity(isVictory ? 0.36 : 0.22),
+                            radius: isVictory ? 18 : 11,
+                            y: 5
                         )
-                        .offset(x: pose.position.x, y: pose.position.y + pose.hopOffset)
+                        .offset(x: frame.position.x, y: frame.position.y + frame.hopOffset)
+
+                        // RFO2 — Front layer: foreground flying Mac folders/.plist/app-icon streams diving into
+                        // RFO2 — Chuck's sharp-toothed jaw, billowing smoke puffs, lightning sparks, popups & confetti.
+                        Canvas { gc, size in
+                            drawStageForeground(
+                                in: &gc,
+                                size: size,
+                                elapsed: elapsed,
+                                frame: frame,
+                                victoryAge: victoryAge
+                            )
+                        }
+                        .allowsHitTesting(false)
 
                         if isVictory, let headline = victoryHeadline {
                             ChuckVictoryBanner(
@@ -127,6 +144,14 @@ struct ChuckItSearchingCan: View {
                     }
                     .frame(width: stageWidth, height: stageHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(
+                                (isVictory ? ChuckItPalette.successGreen : mode.primaryAccent)
+                                    .opacity(ChuckTheme.current.isDark ? 0.24 : 0.14),
+                                lineWidth: 1
+                            )
+                    }
                 }
             }
         }
@@ -137,6 +162,28 @@ struct ChuckItSearchingCan: View {
                 victoryStartedAt = nil
             }
         }
+        // RFO2 — Tasteful beat-synced audio micro-cues (auto-cancelled on victory or exit, honors Sound Effects toggle).
+        .task(id: "\(mode)-\(isVictory)-\(reduceMotion)") {
+            guard !reduceMotion, !isVictory else { return }
+            let period = mode.beatDuration
+            let triggerPhase: Double = (mode == .scanning) ? 0.28 : 0.57
+            var nextBeat = 0
+            while !Task.isCancelled {
+                let elapsed = max(0, Date().timeIntervalSince(startedAt))
+                let targetTime = (Double(nextBeat) + triggerPhase) * period
+                if targetTime > elapsed {
+                    try? await Task.sleep(for: .seconds(targetTime - elapsed))
+                    guard !Task.isCancelled else { return }
+                    if mode == .scanning {
+                        ChuckMotion.spotPing()
+                    } else {
+                        ChuckMotion.chompSnap()
+                        ChuckMotion.tap()
+                    }
+                }
+                nextBeat += 1
+            }
+        }
         .accessibilityHidden(true)
     }
 
@@ -145,9 +192,12 @@ struct ChuckItSearchingCan: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(
                     (isVictory ? ChuckItPalette.successGreen : mode.primaryAccent)
-                        .opacity(0.08)
+                        .opacity(ChuckTheme.current.isDark ? 0.14 : 0.08)
                 )
-            ChuckCanFigure(width: 96, lidOpen: isVictory ? 0.32 : 0.18, tilt: 0)
+            ChuckMonsterFigure(
+                pose: isVictory ? .victory : (mode == .scanning ? .scout : .gobbleOpen),
+                size: 132
+            )
             if isVictory, let headline = victoryHeadline {
                 ChuckVictoryBanner(headline: headline, subline: victorySubline, age: 1.0)
             }
@@ -155,33 +205,44 @@ struct ChuckItSearchingCan: View {
         .frame(width: stageWidth, height: stageHeight)
     }
 
-    // MARK: - 120Hz Analytic Motion Physics
+    // MARK: - 120Hz Analytic Motion Choreography
 
-    private struct MascotPose {
+    private struct StageFrame {
+        var pose: ChuckMonsterPose
         var position: CGPoint
         var hopOffset: CGFloat
-        var lidOpen: Double
         var tilt: Double
         var yaw: Double
         var squashX: CGFloat
         var squashY: CGFloat
-        var depthScale: CGFloat
-        var facingRight: Bool
+        var scale: CGFloat
+        var facingLeft: Bool
+        var mouthGlow: Color
+        var mouthGlowStrength: Double
         var beatIndex: Int
         var beatPhase: Double
+        // RFO2 — Scanning-specific telemetry
+        var targetIsLeft: Bool
+        var spotPoint: CGPoint
+        var beamStrength: Double
+        var lockStrength: Double
+        var pileBounce: Double
+        // RFO2 — Trashing-specific telemetry
         var fromPoint: CGPoint
         var toPoint: CGPoint
         var controlPoint: CGPoint
+        var isChompImpact: Bool
     }
 
-    private func stagePoint(for normalized: CGPoint) -> CGPoint {
-        CGPoint(x: normalized.x * 118, y: normalized.y * 44)
+    private func easeSmooth(_ x: Double) -> Double {
+        let t = max(0, min(1, x))
+        return t * t * t * (t * (t * 6 - 15) + 10)
     }
 
-    private func waypoint(at index: Int) -> CGPoint {
-        let list = Self.waypoints
+    private func munchWaypoint(at index: Int) -> CGPoint {
+        let list = Self.munchWaypoints
         let wrapped = ((index % list.count) + list.count) % list.count
-        return stagePoint(for: list[wrapped])
+        return list[wrapped]
     }
 
     private func bezierControl(from a: CGPoint, to b: CGPoint, index: Int) -> CGPoint {
@@ -190,8 +251,8 @@ struct ChuckItSearchingCan: View {
         let dy = b.y - a.y
         let sign: CGFloat = (index % 2 == 0) ? 1 : -1
         return CGPoint(
-            x: mid.x - dy * 0.22 * sign,
-            y: mid.y + dx * 0.14 * sign - 10
+            x: mid.x - dy * 0.18 * sign,
+            y: mid.y + dx * 0.10 * sign - 14
         )
     }
 
@@ -211,432 +272,917 @@ struct ChuckItSearchingCan: View {
         )
     }
 
-    // RFO2 — Smooth C² quintic dash easing with slight athletic glide-in.
-    private func easeDash(_ x: Double) -> Double {
-        let t = max(0, min(1, x))
-        return t * t * t * (t * (t * 6 - 15) + 10)
+    private func evaluateFrame(elapsed: TimeInterval, victoryAge: TimeInterval?) -> StageFrame {
+        if let vAge = victoryAge {
+            return evaluateVictoryFrame(elapsed: elapsed, vAge: vAge)
+        }
+        switch mode {
+        case .scanning:
+            return evaluateScanFrame(elapsed: elapsed)
+        case .trashing:
+            return evaluateMunchFrame(elapsed: elapsed)
+        }
     }
 
-    private func evaluatePose(elapsed: TimeInterval, victoryAge: TimeInterval?) -> MascotPose {
+    // RFO2 — Celebratory starry-eyed victory jump centered over the stage.
+    private func evaluateVictoryFrame(elapsed: TimeInterval, vAge: TimeInterval) -> StageFrame {
+        let hopCycle = min(1.0, max(0.0, vAge / 0.58))
+        let primaryHop = -28.0 * sin(hopCycle * .pi) * exp(-1.1 * hopCycle)
+        let idleCheerBob = vAge > 0.58 ? -5.0 * abs(sin((vAge - 0.58) * 5.2)) : 0
+        let bounce = exp(-5.5 * vAge) * sin(18.0 * vAge)
+        return StageFrame(
+            pose: .victory,
+            position: CGPoint(x: 0, y: 12),
+            hopOffset: CGFloat(primaryHop + idleCheerBob),
+            tilt: Double(bounce * 8.0),
+            yaw: Double(sin(vAge * 8.0) * 10.0 * exp(-2.2 * vAge)),
+            squashX: CGFloat(1.0 - 0.08 * bounce),
+            squashY: CGFloat(1.0 + 0.10 * bounce),
+            scale: 1.12,
+            facingLeft: false,
+            mouthGlow: ChuckItPalette.successGreen,
+            mouthGlowStrength: 0.45,
+            beatIndex: Int(elapsed / mode.beatDuration),
+            beatPhase: 1.0,
+            targetIsLeft: false,
+            spotPoint: .zero,
+            beamStrength: 0,
+            lockStrength: 0,
+            pileBounce: max(0, sin(min(1, vAge / 0.35) * .pi)),
+            fromPoint: .zero,
+            toPoint: .zero,
+            controlPoint: .zero,
+            isChompImpact: false
+        )
+    }
+
+    // RFO2 — Act 1 (Scanning): Binocular sweep -> lock-on ping -> dash & grab pile -> haul onto center Evidence Stack.
+    private func evaluateScanFrame(elapsed: TimeInterval) -> StageFrame {
         let duration = mode.beatDuration
         let rawBeat = elapsed / duration
         let beatIndex = Int(floor(rawBeat))
         let u = rawBeat - floor(rawBeat)
 
-        let from = waypoint(at: beatIndex)
-        let to = waypoint(at: beatIndex + 1)
-        let ctrl = bezierControl(from: from, to: to, index: beatIndex)
+        let targetIsLeft = (beatIndex % 2 == 0)
+        let dir: CGFloat = targetIsLeft ? -1 : 1
+        let homeX: CGFloat = -dir * 26
+        let grabX: CGFloat = dir * 118
+        let dropX: CGFloat = dir * 32
+        let baseY: CGFloat = 16
+        let spotPoint = CGPoint(x: dir * 144, y: 20)
 
-        // RFO2 — Victory beat: smoothly glide dead-center and perform a celebratory spring hop.
-        if let vAge = victoryAge {
-            let settleT = min(1.0, vAge / 0.24)
-            let easedSettle = easeDash(settleT)
-            let basePos = quadBezier(from: from, control: ctrl, to: to, t: CGFloat(easeDash(min(1, u / 0.62))))
-            let centerPos = CGPoint(
-                x: basePos.x * CGFloat(1 - easedSettle),
-                y: basePos.y * CGFloat(1 - easedSettle) + 8 * CGFloat(easedSettle)
-            )
-            let hopCycle = min(1.0, max(0.0, (vAge - 0.12) / 0.55))
-            let hop = -26.0 * sin(hopCycle * .pi) * exp(-1.2 * hopCycle)
-            let bounce = exp(-6.0 * vAge) * sin(20.0 * vAge)
-            return MascotPose(
-                position: centerPos,
-                hopOffset: CGFloat(hop),
-                lidOpen: min(1.0, 0.35 + 0.55 * sin(min(1, vAge / 0.45) * .pi)),
-                tilt: Double(bounce * 10),
-                yaw: Double(sin(vAge * 10) * 14 * exp(-2.4 * vAge)),
-                squashX: CGFloat(1.0 - 0.10 * bounce),
-                squashY: CGFloat(1.0 + 0.12 * bounce),
-                depthScale: 1.08,
-                facingRight: false,
-                beatIndex: beatIndex,
-                beatPhase: u,
-                fromPoint: from,
-                toPoint: to,
-                controlPoint: ctrl
-            )
-        }
+        var pose: ChuckMonsterPose = .scout
+        var pos = CGPoint(x: homeX, y: baseY)
+        var hop: CGFloat = 0
+        var tilt: Double = 0
+        var yaw: Double = 0
+        var squashX: CGFloat = 1
+        var squashY: CGFloat = 1
+        var scale: CGFloat = 1.0
+        var facingLeft = targetIsLeft
+        var beamStrength = 0.0
+        var lockStrength = 0.0
+        var pileBounce = 0.0
 
-        // RFO2 — Dash runs 0.00 -> 0.62; chomp slam + recoil runs 0.62 -> 1.00.
-        let dashFraction = min(1.0, u / 0.62)
-        let easedDash = easeDash(dashFraction)
-        let pos = quadBezier(from: from, control: ctrl, to: to, t: CGFloat(easedDash))
-        let tangent = quadBezierTangent(from: from, control: ctrl, to: to, t: CGFloat(easedDash))
+        if u < 0.42 {
+            // RFO2 — Phase A: Detective binocular recon sweep + target lock-on!
+            pose = .scout
+            let scoutT = u / 0.42
+            // RFO2 — Subtle investigative glance sweep before locking onto target side
+            facingLeft = scoutT < 0.24 ? !targetIsLeft : targetIsLeft
+            let creepX = homeX + dir * CGFloat(easeSmooth(max(0, (scoutT - 0.22) / 0.78)) * 18)
+            pos = CGPoint(x: creepX, y: baseY)
+            beamStrength = scoutT < 0.12 ? (scoutT / 0.12) : 1.0
+            hop = CGFloat(-3.0 * abs(sin(scoutT * .pi * 2.5)))
+            tilt = Double((facingLeft ? -1 : 1) * (3.5 + 3.0 * sin(scoutT * .pi * 2.0)))
 
-        // Speed envelope peaks mid-dash and smoothly settles to zero at arrival.
-        let speedEnvelope = u < 0.62 ? sin(dashFraction * .pi) : 0
-        let vx = Double(tangent.x) * speedEnvelope
-        let tilt = max(-18, min(18, vx * 0.065))
-        let yaw = max(-24, min(24, vx * 0.09))
-        let hopOffset = CGFloat(-11.0 * speedEnvelope)
-
-        // Lid opens wide on approach, slams shut at u = 0.64, then gives a tactile double-bounce.
-        let lidOpen: Double
-        if u < 0.18 {
-            lidOpen = 0.08
+            if u >= 0.26 {
+                // RFO2 — Target spotted! Excited anticipation hop + golden lock-on reticle!
+                let lockT = (u - 0.26) / 0.16
+                lockStrength = sin(min(1, lockT) * .pi)
+                hop = CGFloat(-13.0 * sin(lockT * .pi))
+                squashX = CGFloat(1.0 - 0.06 * sin(lockT * .pi))
+                squashY = CGFloat(1.0 + 0.08 * sin(lockT * .pi))
+                scale = 1.03
+            }
         } else if u < 0.62 {
-            let openT = (u - 0.18) / 0.44
-            lidOpen = 0.08 + 0.92 * easeDash(openT)
-        } else if u < 0.72 {
-            let slamT = (u - 0.62) / 0.10
-            lidOpen = max(0, 1.0 - slamT * slamT)
-        } else if u < 0.90 {
-            let reboundT = (u - 0.72) / 0.18
-            lidOpen = 0.22 * sin(reboundT * .pi)
+            // RFO2 — Phase B: Athletic dash out to the spotted hidden file cluster!
+            let dashT = (u - 0.42) / 0.20
+            let eased = easeSmooth(dashT)
+            pos = CGPoint(x: homeX + dir * 18 + (grabX - (homeX + dir * 18)) * CGFloat(eased), y: baseY)
+            let speed = sin(dashT * .pi)
+            hop = CGFloat(-12.0 * abs(sin(dashT * .pi * 2.0)))
+            tilt = Double(dir) * 14.0 * speed
+            yaw = Double(dir) * 14.0 * speed
+            squashX = CGFloat(1.0 + 0.07 * speed)
+            squashY = CGFloat(1.0 - 0.05 * speed)
+            // RFO2 — Switch into happy toothy file-grabbing pose right as he scoops up the cluster!
+            if dashT > 0.62 {
+                pose = targetIsLeft ? .grabLeft : .grabRight
+                facingLeft = false
+                scale = 1.05
+            } else {
+                pose = .scout
+                facingLeft = targetIsLeft
+            }
+            lockStrength = max(0, 1.0 - dashT * 1.8)
+        } else if u < 0.88 {
+            // RFO2 — Phase C: Hauling the overflowing armful of Mac folders & .plist sheets back to center Evidence Pile!
+            let haulT = (u - 0.62) / 0.26
+            let eased = easeSmooth(haulT)
+            pos = CGPoint(x: grabX + (dropX - grabX) * CGFloat(eased), y: baseY)
+            // RFO2 — Hauling from LEFT (-118 -> -32) moves RIGHT => use .grabRight; from RIGHT moves LEFT => .grabLeft!
+            pose = targetIsLeft ? .grabRight : .grabLeft
+            facingLeft = false
+            let strideBob = abs(sin(haulT * .pi * 3.0))
+            hop = CGFloat(-9.0 * strideBob)
+            tilt = Double(-dir) * (8.5 + 3.5 * sin(haulT * .pi * 6.0))
+            yaw = Double(-dir) * 10.0 * sin(haulT * .pi)
+            squashX = CGFloat(1.0 + 0.05 * (1.0 - strideBob))
+            squashY = CGFloat(1.0 - 0.04 * (1.0 - strideBob))
+            scale = 1.06
         } else {
-            lidOpen = 0.06
+            // RFO2 — Phase D: Toss onto growing Evidence Pile + spring bounce before next recon sweep!
+            let tossT = (u - 0.88) / 0.12
+            let settle = easeSmooth(tossT)
+            let nextHomeX = dir * 26
+            pos = CGPoint(x: dropX + (nextHomeX - dropX) * CGFloat(settle), y: baseY)
+            pose = tossT < 0.45 ? (targetIsLeft ? .grabRight : .grabLeft) : .scout
+            facingLeft = tossT >= 0.45 ? !targetIsLeft : false
+            pileBounce = sin(tossT * .pi)
+            let damp = exp(-4.0 * tossT) * sin(tossT * .pi * 2.0)
+            squashX = CGFloat(1.0 + 0.10 * damp)
+            squashY = CGFloat(1.0 - 0.09 * damp)
+            hop = CGFloat(-6.0 * sin(tossT * .pi))
         }
 
-        // Squash-and-stretch impulse right on chomp impact (u >= 0.66).
-        var squashX: CGFloat = 1.0 + CGFloat(0.05 * speedEnvelope)
-        var squashY: CGFloat = 1.0 - CGFloat(0.03 * speedEnvelope)
-        if u >= 0.65 {
-            let s = (u - 0.65) / 0.35
-            let damp = exp(-6.5 * s) * sin(14.5 * s)
-            squashX = CGFloat(1.0 + 0.16 * damp)
-            squashY = CGFloat(1.0 - 0.14 * damp)
-        }
-
-        // Subtle 2.5D depth scaling as Chuck swoops toward the front or back of the arena.
-        let yNorm = max(-1, min(1, Double(pos.y) / 48.0))
-        let depthScale = CGFloat(0.90 + 0.16 * ((yNorm + 1.0) * 0.5))
-        // RFO2 — Open the hinged lid toward the horizontal direction Chuck is lunging.
-        let facingRight = (to.x - from.x) > 0
-
-        return MascotPose(
+        return StageFrame(
+            pose: pose,
             position: pos,
-            hopOffset: hopOffset,
-            lidOpen: lidOpen,
+            hopOffset: hop,
             tilt: tilt,
             yaw: yaw,
             squashX: squashX,
             squashY: squashY,
-            depthScale: depthScale,
-            facingRight: facingRight,
+            scale: scale,
+            facingLeft: facingLeft,
+            mouthGlow: ChuckItPalette.mascotBlue,
+            mouthGlowStrength: lockStrength * 0.4,
             beatIndex: beatIndex,
             beatPhase: u,
-            fromPoint: from,
-            toPoint: to,
-            controlPoint: ctrl
+            targetIsLeft: targetIsLeft,
+            spotPoint: spotPoint,
+            beamStrength: beamStrength,
+            lockStrength: lockStrength,
+            pileBounce: pileBounce,
+            fromPoint: .zero,
+            toPoint: .zero,
+            controlPoint: .zero,
+            isChompImpact: false
         )
     }
 
-    // MARK: - GPU 120Hz Canvas Rendering
+    // RFO2 — Act 2 (Trashing): Omnidirectional big-eyed sharp-toothed lunge -> suction -> BIG CHOMP SLAM!
+    private func evaluateMunchFrame(elapsed: TimeInterval) -> StageFrame {
+        let duration = mode.beatDuration
+        let rawBeat = elapsed / duration
+        let beatIndex = Int(floor(rawBeat))
+        let u = rawBeat - floor(rawBeat)
 
-    private func drawArena(
+        let from = munchWaypoint(at: beatIndex)
+        let to = munchWaypoint(at: beatIndex + 1)
+        let ctrl = bezierControl(from: from, to: to, index: beatIndex)
+
+        let dashFraction = min(1.0, u / 0.56)
+        let easedDash = easeSmooth(dashFraction)
+        let pos = quadBezier(from: from, control: ctrl, to: to, t: CGFloat(easedDash))
+        let tangent = quadBezierTangent(from: from, control: ctrl, to: to, t: CGFloat(easedDash))
+
+        let speedEnvelope = u < 0.56 ? sin(dashFraction * .pi) : 0
+        let vx = Double(tangent.x) * speedEnvelope
+        let tilt = max(-16, min(16, vx * 0.055))
+        let yaw = max(-22, min(22, vx * 0.08))
+
+        let isChompImpact = (u >= 0.56 && u < 0.84)
+        let pose: ChuckMonsterPose = isChompImpact ? .gobbleChomp : .gobbleOpen
+        let facingLeft = (to.x - from.x) < 0 && !isChompImpact
+
+        var hop: CGFloat = CGFloat(-13.0 * speedEnvelope)
+        var squashX: CGFloat = 1.0 + CGFloat(0.05 * speedEnvelope)
+        var squashY: CGFloat = 1.0 - CGFloat(0.03 * speedEnvelope)
+        var scale: CGFloat = 1.02 + CGFloat(0.11 * sin(dashFraction * .pi * 0.85))
+        var mouthGlowStrength = u < 0.56 ? (0.35 + 0.65 * easeSmooth(dashFraction)) : 0.0
+
+        if u >= 0.56 {
+            let s = (u - 0.56) / 0.44
+            let damp = exp(-6.2 * s) * sin(14.0 * s)
+            squashX = CGFloat(1.0 + 0.22 * damp)
+            squashY = CGFloat(1.0 - 0.19 * damp)
+            hop = CGFloat(-8.0 * max(0, sin(s * .pi * 1.4)) * exp(-2.2 * s))
+            scale = isChompImpact ? 1.08 : 1.03
+            mouthGlowStrength = isChompImpact ? max(0, 0.5 * (1.0 - (u - 0.56) / 0.28)) : 0.25
+        }
+
+        // RFO2 — Subtle 2.5D depth scaling
+        let yNorm = max(-1, min(1, Double(pos.y) / 36.0))
+        let depthScale = CGFloat(0.95 + 0.11 * ((yNorm + 1.0) * 0.5))
+
+        return StageFrame(
+            pose: pose,
+            position: pos,
+            hopOffset: hop,
+            tilt: tilt,
+            yaw: yaw,
+            squashX: squashX,
+            squashY: squashY,
+            scale: scale * depthScale,
+            facingLeft: facingLeft,
+            mouthGlow: Color(red: 1.0, green: 0.42, blue: 0.22),
+            mouthGlowStrength: mouthGlowStrength,
+            beatIndex: beatIndex,
+            beatPhase: u,
+            targetIsLeft: to.x < 0,
+            spotPoint: to,
+            beamStrength: 0,
+            lockStrength: 0,
+            pileBounce: 0,
+            fromPoint: from,
+            toPoint: to,
+            controlPoint: ctrl,
+            isChompImpact: isChompImpact
+        )
+    }
+
+    // MARK: - GPU 120Hz Back Layer Rendering
+
+    private func drawStageBackdrop(
         in gc: inout GraphicsContext,
         size: CGSize,
         elapsed: TimeInterval,
-        pose: MascotPose,
+        frame: StageFrame,
         victoryAge: TimeInterval?
     ) {
         let center = CGPoint(x: size.width * 0.5, y: size.height * 0.54)
         let accent = isVictory ? ChuckItPalette.successGreen : mode.primaryAccent
-        let accent2 = isVictory ? Color(red: 0.30, green: 0.95, blue: 0.58) : mode.secondaryAccent
+        let accent2 = isVictory ? Color(red: 0.30, green: 0.96, blue: 0.60) : mode.secondaryAccent
+        let isDark = ChuckTheme.current.isDark
 
-        // 1. Subtle glowing arena backdrop & concentric 120Hz sonar rings
+        // RFO2 — 1. Deep tactile arcade stage fill + radial aura
         let bgRect = CGRect(origin: .zero, size: size)
+        if isDark {
+            gc.fill(
+                Path(roundedRect: bgRect, cornerRadius: 20),
+                with: .linearGradient(
+                    Gradient(colors: [
+                        Color(red: 0.055, green: 0.075, blue: 0.135),
+                        Color(red: 0.038, green: 0.052, blue: 0.098)
+                    ]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: 0, y: size.height)
+                )
+            )
+        }
         gc.fill(
             Path(roundedRect: bgRect, cornerRadius: 20),
             with: .radialGradient(
                 Gradient(colors: [
-                    accent.opacity(isVictory ? 0.22 : 0.11),
-                    accent.opacity(0.03),
+                    accent.opacity(isVictory ? 0.28 : (isDark ? 0.20 : 0.12)),
+                    accent.opacity(isDark ? 0.05 : 0.03),
                     Color.clear
                 ]),
                 center: center,
-                startRadius: 8,
-                endRadius: size.width * 0.56
+                startRadius: 10,
+                endRadius: size.width * 0.58
             )
         )
 
+        // RFO2 — 2. Subtle App-Muncher tactical blueprint grid lines
+        let gridOpacity = isDark ? 0.055 : 0.045
+        let gridColor = isDark ? Color(red: 0.55, green: 0.78, blue: 1.0).opacity(gridOpacity) : Color.black.opacity(gridOpacity)
+        var gridPath = Path()
+        var gx: CGFloat = 26
+        while gx < size.width {
+            gridPath.move(to: CGPoint(x: gx, y: 0))
+            gridPath.addLine(to: CGPoint(x: gx, y: size.height))
+            gx += 26
+        }
+        var gy: CGFloat = 26
+        while gy < size.height {
+            gridPath.move(to: CGPoint(x: 0, y: gy))
+            gridPath.addLine(to: CGPoint(x: size.width, y: gy))
+            gy += 26
+        }
+        gc.stroke(gridPath, with: .color(gridColor), lineWidth: 1)
+
+        // RFO2 — 3. Concentric 120Hz sonar/arcade rings
         for ringIndex in 0..<3 {
-            let phase = (elapsed * (mode == .trashing ? 0.95 : 0.65) + Double(ringIndex) / 3.0)
+            let phase = (elapsed * (mode == .trashing ? 0.90 : 0.55) + Double(ringIndex) / 3.0)
                 .truncatingRemainder(dividingBy: 1.0)
-            let rx = 28 + phase * 155
-            let ry = 16 + phase * 76
+            let rx = 30 + phase * 168
+            let ry = 16 + phase * 80
             let ringRect = CGRect(x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2)
             gc.stroke(
                 Path(ellipseIn: ringRect),
-                with: .color(accent.opacity((1.0 - phase) * (isVictory ? 0.32 : 0.18))),
-                lineWidth: 1.25
+                with: .color(accent.opacity((1.0 - phase) * (isVictory ? 0.34 : 0.20))),
+                lineWidth: 1.2
             )
         }
 
-        // 2. Live grounded contact shadow tracking Chuck's exact 120Hz (x, y) & hop height
-        let chuckCenter = CGPoint(x: center.x + pose.position.x, y: center.y + pose.position.y)
-        let shadowLift = max(0, -pose.hopOffset)
-        let shadowScale = max(0.68, 1.0 - shadowLift / 90.0) * pose.depthScale
-        let shadowW = 68 * shadowScale
-        let shadowH = 14 * shadowScale
+        // RFO2 — 4. Mode-specific back-layer props
+        if mode == .scanning {
+            // RFO2 — Volumetric twin cyan binocular searchlight beams!
+            if victoryAge == nil && frame.beamStrength > 0.02 {
+                drawBinocularBeams(
+                    in: &gc,
+                    center: center,
+                    frame: frame,
+                    elapsed: elapsed,
+                    accent2: accent2
+                )
+            }
+
+            // RFO2 — Growing center-back Evidence Pile of discovered Mac folders & .plist files!
+            let pileCount = max(2, min(11, 2 + frame.beatIndex * 2 + min(foundCount / 2, 6)))
+            drawEvidenceMountain(
+                in: &gc,
+                anchor: CGPoint(x: center.x, y: center.y + 44),
+                count: pileCount,
+                bounce: frame.pileBounce,
+                elapsed: elapsed
+            )
+
+            // RFO2 — Hidden discovery spot on the active left/right edge waiting to be scooped!
+            if victoryAge == nil && frame.beatPhase < 0.58 {
+                let spotCanvas = CGPoint(x: center.x + frame.spotPoint.x, y: center.y + frame.spotPoint.y)
+                let lit = frame.beatPhase >= 0.22
+                let alpha = frame.beatPhase < 0.50 ? 1.0 : max(0, 1.0 - (frame.beatPhase - 0.50) / 0.08)
+                drawHiddenDiscoveryCluster(
+                    in: &gc,
+                    anchor: spotCanvas,
+                    seed: frame.beatIndex,
+                    lit: lit,
+                    lockStrength: frame.lockStrength,
+                    alpha: alpha,
+                    elapsed: elapsed,
+                    accent2: accent2
+                )
+            }
+        } else if victoryAge == nil {
+            // RFO2 — Trashing mode: waiting feast piles on other arena corners shrink cleanly as progress approaches 100%!
+            let remainingFactor = max(0.0, 1.0 - progress * 0.92)
+            if remainingFactor > 0.12 {
+                let nextPt = munchWaypoint(at: frame.beatIndex + 2)
+                drawWaitingFeastPile(
+                    in: &gc,
+                    anchor: CGPoint(x: center.x + nextPt.x, y: center.y + nextPt.y + 8),
+                    seed: frame.beatIndex + 2,
+                    alpha: min(0.92, remainingFactor * 1.15),
+                    elapsed: elapsed
+                )
+            }
+            if remainingFactor > 0.35 {
+                let farPt = munchWaypoint(at: frame.beatIndex + 4)
+                drawWaitingFeastPile(
+                    in: &gc,
+                    anchor: CGPoint(x: center.x + farPt.x, y: center.y + farPt.y + 8),
+                    seed: frame.beatIndex + 4,
+                    alpha: min(0.65, remainingFactor * 0.85),
+                    elapsed: elapsed
+                )
+            }
+
+            // RFO2 — Velocity motion trail behind Chuck while lunging
+            if frame.beatPhase < 0.62 {
+                let steps = 8
+                let dashNow = min(1.0, frame.beatPhase / 0.56)
+                for i in 1...steps {
+                    let sampleU = max(0, dashNow - Double(i) * 0.04)
+                    let eased = easeSmooth(sampleU)
+                    let pt = quadBezier(from: frame.fromPoint, control: frame.controlPoint, to: frame.toPoint, t: CGFloat(eased))
+                    let canvasPt = CGPoint(x: center.x + pt.x, y: center.y + pt.y)
+                    let frac = 1.0 - Double(i) / Double(steps + 1)
+                    let r = CGFloat(24 * frac)
+                    gc.fill(
+                        Path(ellipseIn: CGRect(x: canvasPt.x - r, y: canvasPt.y - r * 0.65, width: r * 2, height: r * 1.3)),
+                        with: .color(accent2.opacity(0.16 * frac * frac))
+                    )
+                }
+            }
+        }
+
+        // RFO2 — 5. Grounded contact shadow tracking Chuck's exact 120Hz (x, y) & hop height
+        let chuckCenter = CGPoint(x: center.x + frame.position.x, y: center.y + frame.position.y)
+        let shadowLift = max(0, -frame.hopOffset)
+        let shadowScale = max(0.65, 1.0 - shadowLift / 88.0) * frame.scale
+        let shadowW = 78 * shadowScale
+        let shadowH = 15 * shadowScale
         let shadowRect = CGRect(
             x: chuckCenter.x - shadowW * 0.5,
-            y: chuckCenter.y + 42 * pose.depthScale - shadowH * 0.5,
+            y: chuckCenter.y + 46 * frame.scale - shadowH * 0.5,
             width: shadowW,
             height: shadowH
         )
         gc.fill(
             Path(ellipseIn: shadowRect),
-            with: .color(Color.black.opacity(0.14 * Double(shadowScale)))
+            with: .color(Color.black.opacity((isDark ? 0.42 : 0.16) * Double(shadowScale)))
         )
+    }
 
-        // 3. Silky 120Hz velocity motion-trail ribbon behind Chuck while roving
-        if victoryAge == nil && pose.beatPhase < 0.72 {
-            let steps = 10
-            let dashNow = min(1.0, pose.beatPhase / 0.62)
-            for i in 1...steps {
-                let sampleU = max(0, dashNow - Double(i) * 0.035)
-                let eased = easeDash(sampleU)
-                let pt = quadBezier(from: pose.fromPoint, control: pose.controlPoint, to: pose.toPoint, t: CGFloat(eased))
-                let canvasPt = CGPoint(x: center.x + pt.x, y: center.y + pt.y)
-                let frac = 1.0 - Double(i) / Double(steps + 1)
-                let r = CGFloat(22 * frac)
-                let orbRect = CGRect(x: canvasPt.x - r, y: canvasPt.y - r * 0.7, width: r * 2, height: r * 1.4)
-                gc.fill(
-                    Path(ellipseIn: orbRect),
-                    with: .color(accent2.opacity(0.16 * frac * frac))
-                )
-            }
+    // MARK: - GPU 120Hz Foreground Layer Rendering
+
+    private func drawStageForeground(
+        in gc: inout GraphicsContext,
+        size: CGSize,
+        elapsed: TimeInterval,
+        frame: StageFrame,
+        victoryAge: TimeInterval?
+    ) {
+        let center = CGPoint(x: size.width * 0.5, y: size.height * 0.54)
+        let accent = isVictory ? ChuckItPalette.successGreen : mode.primaryAccent
+        let accent2 = isVictory ? Color(red: 0.30, green: 0.96, blue: 0.60) : mode.secondaryAccent
+        let chuckCenter = CGPoint(x: center.x + frame.position.x, y: center.y + frame.position.y + frame.hopOffset)
+
+        if let vAge = victoryAge {
+            drawVictoryConfetti(in: &gc, center: center, vAge: vAge)
+            return
         }
 
-        // 4. Omnidirectional leftover file/folder/cache packets being gobbled from all 360°
-        if victoryAge == nil {
-            let mouthPoint = CGPoint(
-                x: chuckCenter.x,
-                y: chuckCenter.y + pose.hopOffset - 22 * pose.depthScale
-            )
+        if mode == .scanning {
+            // RFO2 — Optical star-glint flash on Chuck's binocular lenses right on target lock-on!
+            if frame.lockStrength > 0.05 && frame.pose == .scout {
+                let dir: CGFloat = frame.facingLeft ? -1 : 1
+                let lensPt = CGPoint(x: chuckCenter.x + dir * 24, y: chuckCenter.y - 20)
+                drawStarGlint(in: &gc, at: lensPt, radius: CGFloat(14 * frame.lockStrength), color: Color.white.opacity(0.95 * frame.lockStrength))
+                drawStarGlint(in: &gc, at: CGPoint(x: lensPt.x - dir * 10, y: lensPt.y + 3), radius: CGFloat(9 * frame.lockStrength), color: accent2.opacity(0.9 * frame.lockStrength))
+            }
 
-            // Current target cluster being vacuumed right into Chuck's open chute
-            drawPacketCluster(
+            // RFO2 — Cartoon speed-dust puffs behind Chuck's shoes during sprint!
+            if frame.beatPhase >= 0.42 && frame.beatPhase < 0.64 {
+                let dustT = (frame.beatPhase - 0.42) / 0.22
+                let dir: CGFloat = frame.targetIsLeft ? -1 : 1
+                let footPt = CGPoint(x: chuckCenter.x - dir * 24, y: chuckCenter.y + 38)
+                drawSmokePuffs(in: &gc, origin: footPt, seed: frame.beatIndex, t: dustT, tint: Color.white.opacity(0.55), count: 4)
+            }
+
+            // RFO2 — Files flying into the Evidence Pile + comic FOUND! callout on toss!
+            if frame.beatPhase >= 0.84 {
+                let popT = min(1.0, (frame.beatPhase - 0.84) / 0.16)
+                let pileTop = CGPoint(x: center.x, y: center.y + 20)
+                drawArcadePopup(
+                    in: &gc,
+                    origin: pileTop,
+                    seed: frame.beatIndex,
+                    t: popT,
+                    words: ["FOUND!", "+3 FILES!", "PLIST!", "CACHE!", "GOT EM!"],
+                    accent: accent,
+                    accent2: accent2
+                )
+            }
+        } else {
+            // RFO2 — TRASHING MODE: Spiraling real Finder folders, .plist sheets, and target app icon diving into his toothed jaw!
+            let jawPoint = CGPoint(x: chuckCenter.x, y: chuckCenter.y - 14 * frame.scale)
+            let targetCanvas = CGPoint(x: center.x + frame.toPoint.x, y: center.y + frame.toPoint.y)
+
+            drawMunchSuctionCluster(
                 in: &gc,
-                targetPoint: CGPoint(x: center.x + pose.toPoint.x, y: center.y + pose.toPoint.y),
-                mouthPoint: mouthPoint,
-                beatIndex: pose.beatIndex,
-                u: pose.beatPhase,
+                targetPoint: targetCanvas,
+                jawPoint: jawPoint,
+                beatIndex: frame.beatIndex,
+                u: frame.beatPhase,
                 elapsed: elapsed,
                 accent: accent,
                 accent2: accent2
             )
 
-            // Next waypoint cluster peeking in early so the arena always has items across multiple directions
-            if pose.beatPhase > 0.30 {
-                let nextPt = waypoint(at: pose.beatIndex + 2)
-                let fadeIn = min(1.0, (pose.beatPhase - 0.30) / 0.45)
-                drawAmbientCluster(
+            // RFO2 — Billowing cartoon smoke plumes, electric lightning sparks, paper crumbs, and CHOMP! popups!
+            if frame.beatPhase >= 0.55 {
+                let burstT = min(1.0, (frame.beatPhase - 0.55) / 0.42)
+                drawSmokePuffs(
                     in: &gc,
-                    anchor: CGPoint(x: center.x + nextPt.x, y: center.y + nextPt.y),
-                    seed: pose.beatIndex + 2,
-                    elapsed: elapsed,
-                    alpha: fadeIn * 0.85,
-                    accent: accent,
-                    accent2: accent2
+                    origin: CGPoint(x: jawPoint.x, y: jawPoint.y - 4),
+                    seed: frame.beatIndex,
+                    t: burstT,
+                    tint: Color(red: 0.84, green: 0.92, blue: 1.0).opacity(0.65),
+                    count: 6
                 )
-            }
-
-            // Secondary opposite-corner teaser crumbs for lively 360° depth
-            let farPt = waypoint(at: pose.beatIndex + 4)
-            drawAmbientCluster(
-                in: &gc,
-                anchor: CGPoint(x: center.x + farPt.x, y: center.y + farPt.y),
-                seed: pose.beatIndex + 4,
-                elapsed: elapsed,
-                alpha: 0.42,
-                accent: accent2,
-                accent2: accent
-            )
-
-            // 5. Chomp burst sparks, rim puffs, and floating arcade popups right on snap (u: 0.63 -> 0.98)
-            if pose.beatPhase >= 0.63 {
-                let burstT = min(1.0, (pose.beatPhase - 0.63) / 0.35)
-                drawChompBurst(
+                drawChompSparksAndCrumbs(
                     in: &gc,
-                    origin: mouthPoint,
-                    seed: pose.beatIndex,
+                    origin: jawPoint,
+                    seed: frame.beatIndex,
                     t: burstT,
                     accent: accent,
                     accent2: accent2
                 )
-                drawArcadeChompPopup(
+                drawArcadePopup(
                     in: &gc,
-                    origin: mouthPoint,
-                    seed: pose.beatIndex,
+                    origin: CGPoint(x: jawPoint.x, y: jawPoint.y - 24),
+                    seed: frame.beatIndex,
                     t: burstT,
-                    accent: accent,
-                    accent2: accent2
+                    words: ["CHOMP!", "NOM!", "GULP!", "CRUNCH!", "MUNCH!"],
+                    accent: Color(red: 1.0, green: 0.84, blue: 0.24),
+                    accent2: Color(red: 0.24, green: 0.90, blue: 1.0)
                 )
             }
-        }
-
-        // 6. Victory shockwave + celebratory emerald & gold confetti fountain!
-        if let vAge = victoryAge {
-            drawVictoryConfetti(in: &gc, center: center, vAge: vAge)
         }
     }
 
-    private func drawPacketCluster(
+    // MARK: - Binocular Beams & Discovery Props
+
+    private func drawBinocularBeams(
+        in gc: inout GraphicsContext,
+        center: CGPoint,
+        frame: StageFrame,
+        elapsed: TimeInterval,
+        accent2: Color
+    ) {
+        let dir: CGFloat = frame.facingLeft ? -1 : 1
+        let chuckCenter = CGPoint(x: center.x + frame.position.x, y: center.y + frame.position.y + frame.hopOffset)
+        let lensOrigin = CGPoint(x: chuckCenter.x + dir * 24, y: chuckCenter.y - 18)
+        let sweepY = CGFloat(sin(elapsed * 5.2) * 18) * CGFloat(1.0 - frame.lockStrength * 0.75)
+        let endX = lensOrigin.x + dir * 165
+        let endCenterY = lensOrigin.y + 18 + sweepY
+
+        var cone = Path()
+        cone.move(to: CGPoint(x: lensOrigin.x, y: lensOrigin.y - 8))
+        cone.addLine(to: CGPoint(x: endX, y: endCenterY - 46))
+        cone.addLine(to: CGPoint(x: endX, y: endCenterY + 52))
+        cone.addLine(to: CGPoint(x: lensOrigin.x, y: lensOrigin.y + 8))
+        cone.closeSubpath()
+
+        gc.fill(
+            cone,
+            with: .linearGradient(
+                Gradient(colors: [
+                    accent2.opacity(0.36 * frame.beamStrength),
+                    accent2.opacity(0.14 * frame.beamStrength),
+                    Color.clear
+                ]),
+                startPoint: lensOrigin,
+                endPoint: CGPoint(x: endX, y: endCenterY)
+            )
+        )
+    }
+
+    private func drawHiddenDiscoveryCluster(
+        in gc: inout GraphicsContext,
+        anchor: CGPoint,
+        seed: Int,
+        lit: Bool,
+        lockStrength: Double,
+        alpha: Double,
+        elapsed: TimeInterval,
+        accent2: Color
+    ) {
+        let popLift = lit ? CGFloat(-6.0 - 4.0 * lockStrength) : 0
+        let itemAlpha = alpha * (lit ? 0.98 : 0.44)
+        let label = Self.folderLabels[abs(seed) % Self.folderLabels.count]
+
+        // RFO2 — Soft pile ground shadow
+        gc.fill(
+            Path(ellipseIn: CGRect(x: anchor.x - 32, y: anchor.y + 20, width: 64, height: 11)),
+            with: .color(Color.black.opacity(0.24 * alpha))
+        )
+
+        drawFinderFolder(
+            in: &gc,
+            at: CGPoint(x: anchor.x - 10, y: anchor.y + 6 + popLift),
+            scale: 0.90,
+            rotation: Angle.degrees(-9),
+            alpha: itemAlpha,
+            label: label
+        )
+        drawPlistSheet(
+            in: &gc,
+            at: CGPoint(x: anchor.x + 12, y: anchor.y - 4 + popLift),
+            scale: 0.88,
+            rotation: Angle.degrees(10),
+            alpha: itemAlpha,
+            tag: Self.docTags[abs(seed) % Self.docTags.count]
+        )
+        if let icon = targetIcon {
+            drawTargetAppToken(
+                in: &gc,
+                icon: icon,
+                at: CGPoint(x: anchor.x + 2, y: anchor.y + 10 + popLift),
+                scale: 0.86,
+                rotation: Angle.degrees(sin(elapsed * 4.0) * 6),
+                alpha: itemAlpha,
+                haloColor: lit ? accent2 : .clear
+            )
+        }
+
+        // RFO2 — AppZapper-inspired concentric target reticle + golden "!" alert badge when spotted!
+        if lit && lockStrength > 0.04 {
+            let pulse = CGFloat(1.0 + 0.14 * sin(elapsed * 18.0))
+            let r = 28 * pulse
+            let retCenter = CGPoint(x: anchor.x + 2, y: anchor.y + 2 + popLift)
+            gc.stroke(
+                Path(ellipseIn: CGRect(x: retCenter.x - r, y: retCenter.y - r, width: r * 2, height: r * 2)),
+                with: .color(accent2.opacity(0.85 * lockStrength)),
+                lineWidth: 2
+            )
+            let innerR = r * 0.56
+            gc.stroke(
+                Path(ellipseIn: CGRect(x: retCenter.x - innerR, y: retCenter.y - innerR, width: innerR * 2, height: innerR * 2)),
+                with: .color(Color.white.opacity(0.75 * lockStrength)),
+                lineWidth: 1.2
+            )
+            // RFO2 — Crisp comic "!" spotter badge above reticle
+            let badgePt = CGPoint(x: retCenter.x, y: retCenter.y - r - 11)
+            let badgeRect = CGRect(x: badgePt.x - 11, y: badgePt.y - 11, width: 22, height: 22)
+            gc.fill(Path(ellipseIn: badgeRect), with: .color(Color(red: 1.0, green: 0.78, blue: 0.14).opacity(lockStrength)))
+            gc.stroke(Path(ellipseIn: badgeRect), with: .color(Color(red: 0.04, green: 0.08, blue: 0.16).opacity(lockStrength)), lineWidth: 2)
+            let exclaim = Text("!").font(.system(size: 13, weight: .black, design: .rounded)).foregroundColor(Color(red: 0.06, green: 0.09, blue: 0.16))
+            gc.draw(gc.resolve(exclaim), at: badgePt, anchor: .center)
+        }
+    }
+
+    private func drawEvidenceMountain(
+        in gc: inout GraphicsContext,
+        anchor: CGPoint,
+        count: Int,
+        bounce: Double,
+        elapsed: TimeInterval
+    ) {
+        let scaleBoost = CGFloat(1.0 + 0.12 * bounce)
+        // RFO2 — Grounded shadow under growing Evidence Pile
+        gc.fill(
+            Path(ellipseIn: CGRect(x: anchor.x - 52 * scaleBoost, y: anchor.y + 12, width: 104 * scaleBoost, height: 14)),
+            with: .color(Color.black.opacity(0.24))
+        )
+
+        // RFO2 — Deterministic staggered pyramid stack of folders, .plist docs, and mini target app icons
+        let offsets: [(CGFloat, CGFloat, Double, Int)] = [
+            (-26, 6, -12, 0), (24, 7, 11, 1), (0, 8, -3, 0),
+            (-16, -4, -7, 1), (16, -3, 8, 0), (0, -6, 4, 2),
+            (-20, -14, -14, 0), (20, -13, 13, 1), (0, -18, -5, 0),
+            (-10, -24, 9, 1), (10, -25, -8, 2)
+        ]
+
+        let visible = min(count, offsets.count)
+        for i in 0..<visible {
+            let item = offsets[i]
+            let pt = CGPoint(
+                x: anchor.x + item.0 * scaleBoost,
+                y: anchor.y + item.1 * scaleBoost - CGFloat(bounce * 5.0)
+            )
+            let rot = Angle.degrees(item.2 + sin(elapsed * 2.5 + Double(i)) * 1.4)
+            switch item.3 {
+            case 0:
+                drawFinderFolder(
+                    in: &gc,
+                    at: pt,
+                    scale: 0.78 * scaleBoost,
+                    rotation: rot,
+                    alpha: 0.94,
+                    label: Self.folderLabels[i % Self.folderLabels.count]
+                )
+            case 1:
+                drawPlistSheet(
+                    in: &gc,
+                    at: pt,
+                    scale: 0.76 * scaleBoost,
+                    rotation: rot,
+                    alpha: 0.94,
+                    tag: Self.docTags[i % Self.docTags.count]
+                )
+            default:
+                if let icon = targetIcon {
+                    drawTargetAppToken(
+                        in: &gc,
+                        icon: icon,
+                        at: pt,
+                        scale: 0.74 * scaleBoost,
+                        rotation: rot,
+                        alpha: 0.96,
+                        haloColor: ChuckItPalette.mascotBlue
+                    )
+                } else {
+                    drawFinderFolder(in: &gc, at: pt, scale: 0.76, rotation: rot, alpha: 0.92, label: "App")
+                }
+            }
+        }
+    }
+
+    // MARK: - Trashing Suction & Feast Props
+
+    private func drawWaitingFeastPile(
+        in gc: inout GraphicsContext,
+        anchor: CGPoint,
+        seed: Int,
+        alpha: Double,
+        elapsed: TimeInterval
+    ) {
+        gc.fill(
+            Path(ellipseIn: CGRect(x: anchor.x - 24, y: anchor.y + 14, width: 48, height: 9)),
+            with: .color(Color.black.opacity(0.20 * alpha))
+        )
+        drawFinderFolder(
+            in: &gc,
+            at: CGPoint(x: anchor.x - 8, y: anchor.y + CGFloat(sin(elapsed * 4 + Double(seed)) * 2)),
+            scale: 0.76,
+            rotation: Angle.degrees(-10),
+            alpha: alpha,
+            label: Self.folderLabels[abs(seed) % Self.folderLabels.count]
+        )
+        drawPlistSheet(
+            in: &gc,
+            at: CGPoint(x: anchor.x + 10, y: anchor.y - 6),
+            scale: 0.74,
+            rotation: Angle.degrees(12),
+            alpha: alpha,
+            tag: ".plist"
+        )
+    }
+
+    private func drawMunchSuctionCluster(
         in gc: inout GraphicsContext,
         targetPoint: CGPoint,
-        mouthPoint: CGPoint,
+        jawPoint: CGPoint,
         beatIndex: Int,
         u: Double,
         elapsed: TimeInterval,
         accent: Color,
         accent2: Color
     ) {
-        // 5 distinct leftover packets orbiting the target zone before getting vacuumed in.
         for i in 0..<5 {
-            let angle = Double(i) * (2.0 * .pi / 5.0) + Double(beatIndex) * 0.9
-            let radius = 18.0 + Double((i + beatIndex) % 3) * 11.0
-            let bob = sin(elapsed * 7.0 + Double(i) * 1.4) * 3.5
+            let angle = Double(i) * (2.0 * .pi / 5.0) + Double(beatIndex) * 0.95
+            let radius = 22.0 + Double((i + beatIndex) % 3) * 12.0
+            let bob = sin(elapsed * 7.5 + Double(i) * 1.4) * 4.0
             let homePt = CGPoint(
                 x: targetPoint.x + CGFloat(cos(angle) * radius),
-                y: targetPoint.y + CGFloat(sin(angle) * radius * 0.72 + bob) - 8
+                y: targetPoint.y + CGFloat(sin(angle) * radius * 0.68 + bob) - 8
             )
 
-            // Stagger each crumb's vacuum suction into Chuck's mouth between u = 0.28 and u = 0.66
-            let startU = 0.24 + Double(i) * 0.045
-            let endU = 0.56 + Double(i) * 0.024
-            if u >= endU { continue } // Already gobbled!
+            let startU = 0.16 + Double(i) * 0.045
+            let endU = 0.50 + Double(i) * 0.022
+            if u >= endU { continue }
 
             let drawPt: CGPoint
             let scale: CGFloat
             let alpha: Double
             if u < startU {
                 drawPt = homePt
-                scale = 1.0
-                alpha = 0.95
+                scale = 0.94
+                alpha = 0.96
             } else {
                 let suckT = (u - startU) / (endU - startU)
                 let accel = suckT * suckT * (3 - 2 * suckT)
                 let ctrl = CGPoint(
-                    x: (homePt.x + mouthPoint.x) * 0.5,
-                    y: min(homePt.y, mouthPoint.y) - 24
+                    x: (homePt.x + jawPoint.x) * 0.5,
+                    y: min(homePt.y, jawPoint.y) - 28
                 )
-                drawPt = quadBezier(from: homePt, control: ctrl, to: mouthPoint, t: CGFloat(accel))
-                scale = CGFloat(max(0.18, 1.0 - 0.82 * accel))
-                alpha = max(0.0, 1.0 - 0.65 * accel * accel)
+                drawPt = quadBezier(from: homePt, control: ctrl, to: jawPoint, t: CGFloat(accel))
+                scale = CGFloat(max(0.24, 0.98 - 0.74 * accel))
+                alpha = max(0.0, 1.0 - 0.55 * accel * accel)
 
-                // Suction motion streak line connecting the crumb toward Chuck's open mouth
+                // RFO2 — Energetic suction motion-smear streak right into Chuck's sharp-toothed jaw!
                 var streak = Path()
                 streak.move(to: drawPt)
-                let tailT = CGFloat(max(0, accel - 0.16))
-                let tailPt = quadBezier(from: homePt, control: ctrl, to: mouthPoint, t: tailT)
+                let tailPt = quadBezier(from: homePt, control: ctrl, to: jawPoint, t: CGFloat(max(0, accel - 0.20)))
                 streak.addLine(to: tailPt)
                 gc.stroke(
                     streak,
-                    with: .color(accent2.opacity(0.55 * alpha)),
-                    style: StrokeStyle(lineWidth: 2.2 * scale, lineCap: .round)
+                    with: .color(accent2.opacity(0.65 * alpha)),
+                    style: StrokeStyle(lineWidth: 2.8 * scale, lineCap: .round)
                 )
             }
 
-            // RFO2 — During trashing (and one hero token per scan cluster), draw the real target app icon spiraling in.
-            let isHeroAppToken = targetIcon != nil && (mode == .trashing ? (i % 2 == 0) : (i == 0))
-            if isHeroAppToken, let icon = targetIcon {
-                drawTargetIconPacket(
+            let isHeroApp = targetIcon != nil && (i == 0 || i == 3)
+            if isHeroApp, let icon = targetIcon {
+                drawTargetAppToken(
                     in: &gc,
                     icon: icon,
                     at: drawPt,
-                    scale: scale,
-                    rotation: Angle.degrees(Double(i * 22) + elapsed * 95),
+                    scale: scale * 1.05,
+                    rotation: Angle.degrees(Double(i * 25) + elapsed * 130),
                     alpha: alpha,
-                    accent2: accent2
+                    haloColor: accent2
                 )
-            } else {
-                drawLeftoverGlyph(
+            } else if (i + beatIndex) % 2 == 0 {
+                drawFinderFolder(
                     in: &gc,
                     at: drawPt,
-                    kind: (i + beatIndex) % 3,
-                    scale: scale,
-                    rotation: Angle.degrees(Double(i * 27) + elapsed * 75),
+                    scale: scale * 0.84,
+                    rotation: Angle.degrees(Double(i * 22) + elapsed * 110),
                     alpha: alpha,
-                    accent: accent,
-                    accent2: accent2
+                    label: Self.folderLabels[(i + beatIndex) % Self.folderLabels.count]
+                )
+            } else {
+                drawPlistSheet(
+                    in: &gc,
+                    at: drawPt,
+                    scale: scale * 0.84,
+                    rotation: Angle.degrees(Double(-i * 26) - elapsed * 120),
+                    alpha: alpha,
+                    tag: Self.docTags[(i + beatIndex) % Self.docTags.count]
                 )
             }
         }
     }
 
-    private func drawAmbientCluster(
-        in gc: inout GraphicsContext,
-        anchor: CGPoint,
-        seed: Int,
-        elapsed: TimeInterval,
-        alpha: Double,
-        accent: Color,
-        accent2: Color
-    ) {
-        for i in 0..<3 {
-            let angle = Double(i) * 2.1 + Double(seed) * 1.3
-            let dist = 14.0 + Double(i) * 9.0
-            let pt = CGPoint(
-                x: anchor.x + CGFloat(cos(angle) * dist),
-                y: anchor.y + CGFloat(sin(angle) * dist * 0.72 + sin(elapsed * 5.0 + Double(i)) * 3.0) - 6
-            )
-            drawLeftoverGlyph(
-                in: &gc,
-                at: pt,
-                kind: (i + seed) % 3,
-                scale: 0.82,
-                rotation: Angle.degrees(sin(elapsed * 2.5 + Double(i)) * 12),
-                alpha: alpha,
-                accent: accent,
-                accent2: accent2
-            )
-        }
-    }
+    // MARK: - Authentic macOS File Artifact Drawings
 
-    // RFO2 — Draws stylized crisp mini leftover tokens (file card, folder chip, glowing cache orb).
-    private func drawLeftoverGlyph(
+    // RFO2 — Crisp AppZapper-3000-caliber blue macOS Finder folder with beveled tab & micro-label.
+    private func drawFinderFolder(
         in gc: inout GraphicsContext,
         at pt: CGPoint,
-        kind: Int,
         scale: CGFloat,
         rotation: Angle,
         alpha: Double,
-        accent: Color,
-        accent2: Color
+        label: String
     ) {
         gc.drawLayer { ctx in
             ctx.translateBy(x: pt.x, y: pt.y)
             ctx.rotate(by: rotation)
             ctx.scaleBy(x: scale, y: scale)
-            switch kind {
-            case 0:
-                // Mini leftover document chip
-                let rect = CGRect(x: -6.5, y: -8, width: 13, height: 16)
-                let path = Path(roundedRect: rect, cornerRadius: 3)
-                ctx.fill(path, with: .color(Color.white.opacity(0.95 * alpha)))
-                ctx.stroke(path, with: .color(accent.opacity(0.85 * alpha)), lineWidth: 1.4)
-                let bar = Path(roundedRect: CGRect(x: -3.5, y: -3, width: 7, height: 2), cornerRadius: 1)
-                ctx.fill(bar, with: .color(accent.opacity(0.75 * alpha)))
-                let bar2 = Path(roundedRect: CGRect(x: -3.5, y: 1.5, width: 5, height: 2), cornerRadius: 1)
-                ctx.fill(bar2, with: .color(accent2.opacity(0.75 * alpha)))
-            case 1:
-                // Mini folder tab chip
-                let body = Path(roundedRect: CGRect(x: -8, y: -5, width: 16, height: 11), cornerRadius: 3)
-                let tab = Path(roundedRect: CGRect(x: -8, y: -7.5, width: 7, height: 4), cornerRadius: 1.5)
-                ctx.fill(tab, with: .color(accent.opacity(0.9 * alpha)))
-                ctx.fill(body, with: .color(accent2.opacity(0.92 * alpha)))
-                ctx.stroke(body, with: .color(Color.white.opacity(0.6 * alpha)), lineWidth: 1)
-            default:
-                // Glowing cache/cookie orb crumb
-                let orb = Path(ellipseIn: CGRect(x: -5.5, y: -5.5, width: 11, height: 11))
-                ctx.fill(orb, with: .color(accent2.opacity(0.92 * alpha)))
-                let spec = Path(ellipseIn: CGRect(x: -2.8, y: -3.2, width: 3.4, height: 3.4))
-                ctx.fill(spec, with: .color(Color.white.opacity(0.85 * alpha)))
-            }
+            ctx.opacity = alpha
+
+            let tab = Path(roundedRect: CGRect(x: -16, y: -14, width: 13, height: 6.5), cornerRadius: 2.2)
+            let body = Path(roundedRect: CGRect(x: -16, y: -9.5, width: 32, height: 22), cornerRadius: 3.6)
+
+            ctx.fill(tab, with: .color(Color(red: 0.28, green: 0.68, blue: 0.98)))
+            ctx.stroke(tab, with: .color(Color(red: 0.04, green: 0.10, blue: 0.22)), lineWidth: 1.8)
+
+            ctx.fill(
+                body,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        Color(red: 0.56, green: 0.84, blue: 1.0),
+                        Color(red: 0.22, green: 0.62, blue: 0.98)
+                    ]),
+                    startPoint: CGPoint(x: 0, y: -9.5),
+                    endPoint: CGPoint(x: 0, y: 12.5)
+                )
+            )
+            ctx.stroke(body, with: .color(Color(red: 0.04, green: 0.10, blue: 0.22)), lineWidth: 1.8)
+
+            // RFO2 — Gloss top stripe
+            ctx.fill(
+                Path(roundedRect: CGRect(x: -13.5, y: -7.2, width: 27, height: 2.5), cornerRadius: 1.2),
+                with: .color(Color.white.opacity(0.45))
+            )
+
+            let caption = Text(label)
+                .font(.system(size: 6.8, weight: .heavy, design: .rounded))
+                .foregroundColor(Color(red: 0.03, green: 0.14, blue: 0.30))
+            ctx.draw(ctx.resolve(caption), at: CGPoint(x: 0, y: 4.5), anchor: .center)
         }
     }
 
-    // RFO2 — Draws a mini glowing token of the actual target application spiraling into Chuck's chute.
-    private func drawTargetIconPacket(
+    // RFO2 — Crisp white dog-eared macOS .plist / .bom document page with ink outline.
+    private func drawPlistSheet(
+        in gc: inout GraphicsContext,
+        at pt: CGPoint,
+        scale: CGFloat,
+        rotation: Angle,
+        alpha: Double,
+        tag: String
+    ) {
+        gc.drawLayer { ctx in
+            ctx.translateBy(x: pt.x, y: pt.y)
+            ctx.rotate(by: rotation)
+            ctx.scaleBy(x: scale, y: scale)
+            ctx.opacity = alpha
+
+            var page = Path()
+            page.move(to: CGPoint(x: -11, y: -14))
+            page.addLine(to: CGPoint(x: 4, y: -14))
+            page.addLine(to: CGPoint(x: 11, y: -7))
+            page.addLine(to: CGPoint(x: 11, y: 14))
+            page.addLine(to: CGPoint(x: -11, y: 14))
+            page.closeSubpath()
+
+            ctx.fill(page, with: .color(Color(red: 0.97, green: 0.985, blue: 1.0)))
+            ctx.stroke(page, with: .color(Color(red: 0.05, green: 0.10, blue: 0.20)), lineWidth: 1.8)
+
+            var fold = Path()
+            fold.move(to: CGPoint(x: 4, y: -14))
+            fold.addLine(to: CGPoint(x: 4, y: -7))
+            fold.addLine(to: CGPoint(x: 11, y: -7))
+            fold.closeSubpath()
+            ctx.fill(fold, with: .color(Color(red: 0.78, green: 0.84, blue: 0.92)))
+            ctx.stroke(fold, with: .color(Color(red: 0.05, green: 0.10, blue: 0.20)), lineWidth: 1.4)
+
+            ctx.fill(Path(roundedRect: CGRect(x: -7, y: -4.5, width: 13, height: 2), cornerRadius: 1), with: .color(Color(red: 0.45, green: 0.54, blue: 0.66)))
+            ctx.fill(Path(roundedRect: CGRect(x: -7, y: -0.5, width: 10, height: 2), cornerRadius: 1), with: .color(Color(red: 0.55, green: 0.64, blue: 0.76)))
+
+            let text = Text(tag)
+                .font(.system(size: 6.2, weight: .black, design: .monospaced))
+                .foregroundColor(Color(red: 0.06, green: 0.52, blue: 0.92))
+            ctx.draw(ctx.resolve(text), at: CGPoint(x: 0, y: 8.5), anchor: .center)
+        }
+    }
+
+    // RFO2 — Draws the real target application icon with a glowing arcade aura.
+    private func drawTargetAppToken(
         in gc: inout GraphicsContext,
         icon: NSImage,
         at pt: CGPoint,
         scale: CGFloat,
         rotation: Angle,
         alpha: Double,
-        accent2: Color
+        haloColor: Color
     ) {
         let resolved = gc.resolve(Image(nsImage: icon))
         gc.drawLayer { ctx in
@@ -644,38 +1190,55 @@ struct ChuckItSearchingCan: View {
             ctx.rotate(by: rotation)
             ctx.scaleBy(x: scale, y: scale)
             ctx.opacity = alpha
-            let halo = Path(ellipseIn: CGRect(x: -12, y: -12, width: 24, height: 24))
-            ctx.fill(halo, with: .color(accent2.opacity(0.28)))
-            ctx.draw(resolved, in: CGRect(x: -9.5, y: -9.5, width: 19, height: 19))
+            if haloColor != .clear {
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: -14, y: -14, width: 28, height: 28)),
+                    with: .color(haloColor.opacity(0.30))
+                )
+            }
+            ctx.draw(resolved, in: CGRect(x: -11, y: -11, width: 22, height: 22))
         }
     }
 
-    // RFO2 — Crisp floating arcade popups rising off Chuck's rim on each chomp impact.
-    private func drawArcadeChompPopup(
+    // MARK: - Volumetric Cartoon Smoke, Sparks, Star Glints & Arcade Popups
+
+    private func drawStarGlint(in gc: inout GraphicsContext, at pt: CGPoint, radius: CGFloat, color: Color) {
+        var star = Path()
+        let inner = radius * 0.24
+        for i in 0..<8 {
+            let a = Double(i) * (.pi / 4.0)
+            let r = (i % 2 == 0) ? radius : inner
+            let p = CGPoint(x: pt.x + CGFloat(cos(a)) * r, y: pt.y + CGFloat(sin(a)) * r)
+            if i == 0 { star.move(to: p) } else { star.addLine(to: p) }
+        }
+        star.closeSubpath()
+        gc.fill(star, with: .color(color))
+    }
+
+    // RFO2 — Stylized AppZapper-inspired billowing cartoon smoke/dust puffs drifting upward on chomps & sprints.
+    private func drawSmokePuffs(
         in gc: inout GraphicsContext,
         origin: CGPoint,
         seed: Int,
         t: Double,
-        accent: Color,
-        accent2: Color
+        tint: Color,
+        count: Int
     ) {
-        let words = mode == .scanning
-            ? ["+1", "FOUND!", "PING!", "CHOMP!", "SCAN+"]
-            : ["CHOMP!", "GONE!", "ZAP!", "CLEAN!", "POW!"]
-        let label = words[((seed % words.count) + words.count) % words.count]
-        let rise = CGFloat(14 + 30 * (1 - pow(1 - t, 2)))
-        let alpha = t < 0.22 ? (t / 0.22) : max(0, 1 - (t - 0.22) / 0.78)
-        let popPoint = CGPoint(x: origin.x + CGFloat(seed % 2 == 0 ? 12 : -12), y: origin.y - rise)
-        let text = Text(label)
-            .font(.system(size: 11, weight: .black, design: .rounded))
-            .foregroundColor(seed % 2 == 0 ? accent2 : accent)
-        gc.drawLayer { ctx in
-            ctx.opacity = alpha
-            ctx.draw(ctx.resolve(text), at: popPoint, anchor: .center)
+        let eased = 1.0 - pow(1.0 - t, 2.4)
+        let alpha = max(0, 1.0 - t)
+        for i in 0..<count {
+            let angle = -Double.pi * 0.92 + Double(i) * (Double.pi * 0.84 / Double(max(1, count - 1))) + sin(Double(seed + i)) * 0.18
+            let dist = (18.0 + Double((i * 11 + seed) % 5) * 8.0) * eased
+            let px = origin.x + CGFloat(cos(angle) * dist * 1.25)
+            let py = origin.y + CGFloat(sin(angle) * dist - 18.0 * eased)
+            let r = CGFloat((7.0 + Double(i % 3) * 3.5) * (0.55 + 0.95 * eased))
+            let puffRect = CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)
+            gc.fill(Path(ellipseIn: puffRect), with: .color(tint.opacity(0.65 * alpha)))
+            gc.stroke(Path(ellipseIn: puffRect), with: .color(Color.white.opacity(0.32 * alpha)), lineWidth: 1)
         }
     }
 
-    private func drawChompBurst(
+    private func drawChompSparksAndCrumbs(
         in gc: inout GraphicsContext,
         origin: CGPoint,
         seed: Int,
@@ -686,52 +1249,89 @@ struct ChuckItSearchingCan: View {
         let eased = 1.0 - pow(1.0 - t, 3)
         let alpha = max(0, 1.0 - t)
 
-        // Subtle rim puff ring
-        let ringR = CGFloat(10 + 30 * eased)
-        let ringRect = CGRect(x: origin.x - ringR, y: origin.y - ringR * 0.65, width: ringR * 2, height: ringR * 1.3)
+        // RFO2 — Crisp expanding chomp shock ring
+        let ringR = CGFloat(14 + 38 * eased)
         gc.stroke(
-            Path(ellipseIn: ringRect),
-            with: .color(accent2.opacity(0.45 * alpha)),
-            lineWidth: CGFloat(2.4 * (1 - t))
+            Path(ellipseIn: CGRect(x: origin.x - ringR, y: origin.y - ringR * 0.62, width: ringR * 2, height: ringR * 1.24)),
+            with: .color(accent2.opacity(0.55 * alpha)),
+            lineWidth: CGFloat(2.8 * (1 - t))
         )
 
-        // Radial chomp sparks
-        for i in 0..<10 {
-            let angle = Double(i) * (.pi * 2.0 / 10.0) + Double(seed) * 0.37
-            let dist = (14.0 + Double((i * 7 + seed) % 5) * 6.0) * eased
-            let px = origin.x + CGFloat(cos(angle) * dist)
-            let py = origin.y + CGFloat(sin(angle) * dist * 0.72 + t * t * 14.0)
-            let r = CGFloat((3.6 - 2.2 * t) * (i % 2 == 0 ? 1.15 : 0.85))
-            let sparkColor = (i % 3 == 0) ? Color.white : (i % 2 == 0 ? accent2 : accent)
-            gc.fill(
-                Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
-                with: .color(sparkColor.opacity(0.9 * alpha))
-            )
+        // RFO2 — Electric cyan & amber lightning sparks + tumbling paper scraps
+        for i in 0..<12 {
+            let angle = Double(i) * (.pi * 2.0 / 12.0) + Double(seed) * 0.43
+            let dist = (20.0 + Double((i * 13 + seed) % 5) * 9.0) * eased
+            let px = origin.x + CGFloat(cos(angle) * dist * 1.18)
+            let py = origin.y + CGFloat(sin(angle) * dist * 0.78 + t * t * 18.0)
+
+            if i % 3 == 0 {
+                // RFO2 — Crisp tumbling mini paper/folder crumb
+                gc.drawLayer { ctx in
+                    ctx.translateBy(x: px, y: py)
+                    ctx.rotate(by: Angle.degrees(Double(i * 45) + t * 240))
+                    let crumb = Path(roundedRect: CGRect(x: -3.5, y: -2.5, width: 7, height: 5), cornerRadius: 1)
+                    ctx.fill(crumb, with: .color((i % 2 == 0 ? Color.white : Color(red: 0.45, green: 0.82, blue: 1.0)).opacity(0.92 * alpha)))
+                }
+            } else {
+                // RFO2 — Radiant arcade spark orb
+                let r = CGFloat((4.0 - 2.4 * t) * (i % 2 == 0 ? 1.15 : 0.85))
+                let sparkColor = (i % 2 == 0) ? Color(red: 0.24, green: 0.90, blue: 1.0) : accent2
+                gc.fill(
+                    Path(ellipseIn: CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)),
+                    with: .color(sparkColor.opacity(0.95 * alpha))
+                )
+            }
+        }
+    }
+
+    private func drawArcadePopup(
+        in gc: inout GraphicsContext,
+        origin: CGPoint,
+        seed: Int,
+        t: Double,
+        words: [String],
+        accent: Color,
+        accent2: Color
+    ) {
+        let label = words[((seed % words.count) + words.count) % words.count]
+        let rise = CGFloat(12 + 28 * (1 - pow(1 - t, 2)))
+        let alpha = t < 0.20 ? (t / 0.20) : max(0, 1 - (t - 0.20) / 0.80)
+        let popPoint = CGPoint(x: origin.x + CGFloat(seed % 2 == 0 ? 14 : -14), y: origin.y - rise)
+
+        let shadowText = Text(label)
+            .font(.system(size: 13, weight: .black, design: .rounded))
+            .foregroundColor(Color(red: 0.04, green: 0.08, blue: 0.16))
+        let fillText = Text(label)
+            .font(.system(size: 13, weight: .black, design: .rounded))
+            .foregroundColor(seed % 2 == 0 ? accent : accent2)
+
+        gc.drawLayer { ctx in
+            ctx.opacity = alpha
+            ctx.draw(ctx.resolve(shadowText), at: CGPoint(x: popPoint.x, y: popPoint.y + 1.5), anchor: .center)
+            ctx.draw(ctx.resolve(fillText), at: popPoint, anchor: .center)
         }
     }
 
     private func drawVictoryConfetti(in gc: inout GraphicsContext, center: CGPoint, vAge: TimeInterval) {
-        // Expanding glowing emerald victory wave
         let waveT = min(1.0, vAge / 0.65)
-        let waveR = CGFloat(24 + 190 * (1 - pow(1 - waveT, 3)))
+        let waveR = CGFloat(24 + 195 * (1 - pow(1 - waveT, 3)))
         gc.stroke(
             Path(ellipseIn: CGRect(x: center.x - waveR, y: center.y - waveR * 0.62, width: waveR * 2, height: waveR * 1.24)),
-            with: .color(ChuckItPalette.successGreen.opacity(0.65 * (1 - waveT))),
+            with: .color(ChuckItPalette.successGreen.opacity(0.68 * (1 - waveT))),
             lineWidth: CGFloat(4.5 * (1 - waveT))
         )
 
         let palette: [Color] = [
-            Color(red: 0.12, green: 0.86, blue: 0.46),
-            Color(red: 0.34, green: 0.96, blue: 0.62),
-            Color(red: 0.99, green: 0.80, blue: 0.16),
-            Color(red: 0.22, green: 0.74, blue: 1.0),
+            Color(red: 0.14, green: 0.90, blue: 0.50),
+            Color(red: 0.36, green: 0.98, blue: 0.66),
+            Color(red: 1.0, green: 0.82, blue: 0.18),
+            Color(red: 0.24, green: 0.78, blue: 1.0),
             Color.white
         ]
 
-        // 28 high-energy arcade confetti ribbons bursting radially from Chuck
-        for i in 0..<28 {
-            let angle = Double(i) * (2.0 * .pi / 28.0) + sin(Double(i) * 1.7) * 0.14
-            let speed = 135.0 + Double((i * 19) % 7) * 26.0
+        for i in 0..<30 {
+            let angle = Double(i) * (2.0 * .pi / 30.0) + sin(Double(i) * 1.7) * 0.14
+            let speed = 140.0 + Double((i * 19) % 7) * 26.0
             let t = min(1.4, vAge)
             let drag = (1.0 - exp(-2.4 * t)) / 2.4
             let px = center.x + CGFloat(cos(angle) * speed * drag)
@@ -759,7 +1359,6 @@ struct ChuckVictoryBanner: View {
     let age: TimeInterval
 
     private var popScale: CGFloat {
-        // Spring overshoot curve: 0.42 -> 1.09 -> 0.98 -> 1.00
         let t = min(1.0, age / 0.42)
         if t < 1.0 {
             let inv = 1.0 - t
@@ -770,7 +1369,6 @@ struct ChuckVictoryBanner: View {
 
     var body: some View {
         ZStack {
-            // RFO2 — Rotating soft emerald sunburst glow behind the victory lettering for arcade punch.
             Canvas { gc, size in
                 let c = CGPoint(x: size.width * 0.5, y: size.height * 0.48)
                 let rayCount = 12
@@ -780,13 +1378,13 @@ struct ChuckVictoryBanner: View {
                     let a1 = a0 + 0.16
                     var ray = Path()
                     ray.move(to: c)
-                    ray.addLine(to: CGPoint(x: c.x + CGFloat(cos(a0) * 150), y: c.y + CGFloat(sin(a0) * 90)))
-                    ray.addLine(to: CGPoint(x: c.x + CGFloat(cos(a1) * 150), y: c.y + CGFloat(sin(a1) * 90)))
+                    ray.addLine(to: CGPoint(x: c.x + CGFloat(cos(a0) * 160), y: c.y + CGFloat(sin(a0) * 96)))
+                    ray.addLine(to: CGPoint(x: c.x + CGFloat(cos(a1) * 160), y: c.y + CGFloat(sin(a1) * 96)))
                     ray.closeSubpath()
-                    gc.fill(ray, with: .color(Color(red: 0.16, green: 0.92, blue: 0.48).opacity(0.18)))
+                    gc.fill(ray, with: .color(Color(red: 0.16, green: 0.92, blue: 0.48).opacity(0.20)))
                 }
             }
-            .frame(width: 340, height: 140)
+            .frame(width: 360, height: 150)
             .allowsHitTesting(false)
 
             VStack(spacing: 5) {
@@ -902,9 +1500,9 @@ struct ChuckArcadeHealthBar: View {
                     let barShape = RoundedRectangle(cornerRadius: h * 0.5, style: .continuous)
 
                     ZStack(alignment: .leading) {
-                        // Recessed armored game-HUD track
+                        // RFO2 — Recessed armored game-HUD track
                         barShape
-                            .fill(Color(red: 0.09, green: 0.11, blue: 0.16))
+                            .fill(Color(red: 0.075, green: 0.095, blue: 0.145))
                             .overlay {
                                 barShape
                                     .strokeBorder(
@@ -916,7 +1514,7 @@ struct ChuckArcadeHealthBar: View {
                             }
                             .shadow(
                                 color: (isVictory ? ChuckItPalette.successGreen : mode.primaryAccent)
-                                    .opacity(isVictory ? 0.45 : (0.14 + 0.08 * pulse)),
+                                    .opacity(isVictory ? 0.45 : (0.16 + 0.08 * pulse)),
                                 radius: isVictory ? 14 : 8,
                                 y: 2
                             )
@@ -930,14 +1528,14 @@ struct ChuckArcadeHealthBar: View {
                                 .padding(.leading, 2)
                         }
 
-                        // Liquid multi-stop health charge fill
+                        // RFO2 — Liquid multi-stop health charge fill
                         if fillWidth > 0 {
                             barShape
                                 .fill(fillGradient(for: clamped))
                                 .frame(width: fillWidth, height: h - 4)
                                 .padding(.leading, 2)
                                 .overlay(alignment: .top) {
-                                    // Glossy arcade candy-glass top highlight
+                                    // RFO2 — Glossy arcade candy-glass top highlight
                                     Capsule()
                                         .fill(
                                             LinearGradient(
@@ -951,7 +1549,7 @@ struct ChuckArcadeHealthBar: View {
                                         .padding(.leading, 2)
                                 }
                                 .overlay {
-                                    // 120Hz diagonal energy shimmer sweeping through the bar
+                                    // RFO2 — 120Hz diagonal energy shimmer sweeping through the bar
                                     if !reduceMotion {
                                         let sheenX = -w * 0.35 + (w * 1.7) * CGFloat(shimmerPhase)
                                         Rectangle()
@@ -971,7 +1569,7 @@ struct ChuckArcadeHealthBar: View {
                                     }
                                 }
                                 .overlay(alignment: .trailing) {
-                                    // White-hot arcade charge edge tip while filling
+                                    // RFO2 — White-hot arcade charge edge tip while filling
                                     if clamped > 0.03 && clamped < 0.995 {
                                         Capsule()
                                             .fill(Color.white.opacity(0.88))
@@ -982,7 +1580,7 @@ struct ChuckArcadeHealthBar: View {
                                 }
                         }
 
-                        // Subtle 10-segment video-game HP bar tick notches
+                        // RFO2 — Subtle 10-segment video-game HP bar tick notches
                         HStack(spacing: 0) {
                             ForEach(1..<segments, id: \.self) { _ in
                                 Spacer()
@@ -999,7 +1597,7 @@ struct ChuckArcadeHealthBar: View {
                 .frame(height: barHeight)
             }
         }
-        .frame(maxWidth: 360)
+        .frame(maxWidth: 388)
     }
 
     private func fillGradient(for value: Double) -> LinearGradient {
@@ -1030,9 +1628,9 @@ struct ChuckArcadeHealthBar: View {
         case .trashing:
             return LinearGradient(
                 colors: [
-                    Color(red: 0.86, green: 0.16, blue: 0.20),
-                    Color(red: 0.98, green: 0.46, blue: 0.14),
-                    Color(red: 0.99, green: 0.78, blue: 0.16)
+                    Color(red: 0.88, green: 0.16, blue: 0.22),
+                    Color(red: 1.0, green: 0.46, blue: 0.14),
+                    Color(red: 1.0, green: 0.80, blue: 0.16)
                 ],
                 startPoint: .leading,
                 endPoint: .trailing

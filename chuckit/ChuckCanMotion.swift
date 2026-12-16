@@ -35,6 +35,22 @@ enum ChuckMotion {
         sound.play()
     }
 
+    /// RFO2 — Soft binocular radar lock ping when Detective Chuck spots a hidden file pile.
+    static func spotPing() {
+        let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
+        guard enabled, let sound = NSSound(named: "Tink")?.copy() as? NSSound else { return }
+        sound.volume = 0.14
+        sound.play()
+    }
+
+    /// RFO2 — Playful crisp chomp accent when App Muncher Chuck snaps shut on a bite of files.
+    static func chompSnap() {
+        let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
+        guard enabled, let sound = (NSSound(named: "Pop") ?? NSSound(named: "Bottle"))?.copy() as? NSSound else { return }
+        sound.volume = 0.22
+        sound.play()
+    }
+
     /// RFO2 — Celebratory arcade fanfare ping for scan-locked and clean-sweep victory banners.
     static func victoryFanfare() {
         let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
@@ -156,6 +172,69 @@ struct DustPuffs: View {
             visible = true
             withAnimation(.spring(duration: 0.7, bounce: 0)) { spread = true }
         }
+    }
+}
+
+/// RFO2 — Canonical App Muncher cute monster trashcan pose vocabulary backed by halo-free 512px RGBA sprites.
+enum ChuckMonsterPose: String {
+    case idle = "ChuckMunchIdle"
+    case scout = "ChuckMunchScout"
+    case grabRight = "ChuckMunchGrab"
+    case grabLeft = "ChuckMunchGrabLeft"
+    case gobbleOpen = "ChuckMunchOpen"
+    case gobbleChomp = "ChuckMunchChomp"
+    case victory = "ChuckMunchVictory"
+}
+
+/// RFO2 — Renders the App Muncher monster character with true 120Hz ProMotion squash-and-stretch,
+/// RFO2 — velocity lean, 3D yaw, directional facing, and optional mouth/rim glow without raster jitter.
+struct ChuckMonsterFigure: View {
+    var pose: ChuckMonsterPose
+    var size: CGFloat = 136
+    var facingLeft: Bool = false
+    var tilt: Double = 0
+    var yaw: Double = 0
+    var squashX: CGFloat = 1
+    var squashY: CGFloat = 1
+    var mouthGlow: Color = .clear
+    var mouthGlowStrength: Double = 0
+
+    var body: some View {
+        ZStack {
+            // RFO2 — Warm inner hunger aura radiating gently behind Chuck's wide-open toothed jaw.
+            if mouthGlowStrength > 0.02 {
+                Ellipse()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                mouthGlow.opacity(0.42 * mouthGlowStrength),
+                                mouthGlow.opacity(0.10 * mouthGlowStrength),
+                                Color.clear
+                            ],
+                            center: .center,
+                            startRadius: 4,
+                            endRadius: size * 0.44
+                        )
+                    )
+                    .frame(width: size * 0.78, height: size * 0.44)
+                    .offset(y: -size * 0.14)
+                    .blur(radius: 6)
+            }
+
+            Image(pose.rawValue)
+                .resizable()
+                .interpolation(.high)
+                .antialiased(true)
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .scaleEffect(x: facingLeft ? -1 : 1, y: 1)
+        }
+        .frame(width: size, height: size)
+        .compositingGroup()
+        .scaleEffect(x: squashX, y: squashY, anchor: .bottom)
+        .rotationEffect(.degrees(tilt), anchor: .bottom)
+        .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+        .accessibilityHidden(true)
     }
 }
 

@@ -100,13 +100,13 @@ struct ContentView: View {
     @State private var investigation: Task<Void, Never>?
     @State private var showingAccessFromMenu = false
     @State private var showingHistory = false
-    @AppStorage(ChuckTheme.defaultsKey) private var themeRaw = ChuckTheme.classicStudio.rawValue
+    @AppStorage(ChuckTheme.defaultsKey) private var themeRaw = ChuckTheme.appMuncher.rawValue
     @StateObject private var scanner = RelatedFileScanner()
     // RFO2 — Coordinates smooth 120Hz scan pacing and the green ALL FOUND! victory banner.
     @StateObject private var scanStage = ScanStageState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var activeTheme: ChuckTheme { ChuckTheme(rawValue: themeRaw) ?? .classicStudio }
+    private var activeTheme: ChuckTheme { ChuckTheme(rawValue: themeRaw) ?? .appMuncher }
 
     private var screenTransition: AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985))
@@ -273,12 +273,12 @@ struct ContentView: View {
             }
             guard !Task.isCancelled else { return }
 
-            // RFO2 — Let the 120Hz arcade health bar finish its fluid fill and trigger ALL FOUND!
-            // RFO2 — unless Reduce Motion is enabled, which transitions straight to review.
+            // RFO2 — Let Detective Chuck complete a full binocular-sweep & pile-grab cycle while the
+            // RFO2 — 120Hz arcade health bar fills smoothly into ALL FOUND! (skipped when Reduce Motion is on).
             if !reduceMotion {
                 scanStage.markWorkCompleted()
                 let elapsed = Date().timeIntervalSince(scanStage.startedAt)
-                let fillWait = max(0.32, 2.05 - elapsed)
+                let fillWait = max(0.32, 2.75 - elapsed)
                 try? await Task.sleep(for: .seconds(fillWait))
                 guard !Task.isCancelled else { return }
 
@@ -331,13 +331,13 @@ struct ContentView: View {
             )
             let movedBytes = outcome.trashed.reduce(0) { $0 + $1.sizeBytes }
 
-            // RFO2 — Celebrate clean sweeps with the HUGE green COMPLETE!!! arcade victory beat.
+            // RFO2 — Celebrate clean sweeps with big-eyed munching beats & the green COMPLETE!!! victory banner.
             // RFO2 — Partial failures skip victory celebration and go straight to honest failure details.
             let cleanSweep = outcome.failed.isEmpty && !outcome.trashed.isEmpty
             if !reduceMotion && cleanSweep {
                 await MainActor.run { bridge.markWorkCompleted() }
                 let elapsed = await MainActor.run { Date().timeIntervalSince(bridge.startedAt) }
-                let fillWait = max(0.30, 1.65 - elapsed)
+                let fillWait = max(0.32, 2.15 - elapsed)
                 try? await Task.sleep(for: .seconds(fillWait))
 
                 await MainActor.run {
@@ -406,6 +406,8 @@ private struct ScanProgressView: View {
                 ChuckItSearchingCan(
                     mode: .scanning,
                     targetIcon: BundleInspector.icon(for: target.url),
+                    foundCount: scanner.foundCount,
+                    progress: scanner.progress,
                     isVictory: stage.isVictory,
                     victoryHeadline: stage.victoryHeadline,
                     victorySubline: stage.victorySubline
@@ -431,7 +433,7 @@ private struct ScanProgressView: View {
                                 startedAt: stage.startedAt,
                                 completedAt: stage.workCompletedAt,
                                 realProgress: scanner.progress,
-                                minDuration: 2.05,
+                                minDuration: 2.75,
                                 isVictory: stage.isVictory
                             )
                         ChuckArcadeHealthBar(
@@ -508,6 +510,7 @@ private struct DeleteProgressView: View {
                 ChuckItSearchingCan(
                     mode: .trashing,
                     targetIcon: BundleInspector.icon(for: target.url),
+                    progress: bridge.value,
                     isVictory: bridge.isVictory,
                     victoryHeadline: bridge.victoryHeadline,
                     victorySubline: bridge.victorySubline
@@ -533,7 +536,7 @@ private struct DeleteProgressView: View {
                                 startedAt: bridge.startedAt,
                                 completedAt: bridge.workCompletedAt,
                                 realProgress: bridge.value,
-                                minDuration: 1.65,
+                                minDuration: 2.15,
                                 isVictory: bridge.isVictory
                             )
                         ChuckArcadeHealthBar(
@@ -600,7 +603,10 @@ private struct DoneView: View {
     }
 
     private var can: some View {
-        ChuckCanFigure(width: 66, lidOpen: lidOpen)
+        let donePose: ChuckMonsterPose = lidOpen > 0.25
+            ? .gobbleOpen
+            : ((failed.isEmpty && trashedCount > 0) ? .victory : .idle)
+        return ChuckMonsterFigure(pose: donePose, size: 96)
             .keyframeAnimator(initialValue: 0.0, trigger: wobble) { content, angle in
                 content.rotationEffect(.degrees(angle), anchor: .bottom)
             } keyframes: { _ in
@@ -609,12 +615,12 @@ private struct DoneView: View {
                 SpringKeyframe(-2.5, duration: 0.14, spring: .snappy)
                 SpringKeyframe(0, duration: 0.3, spring: .smooth)
             }
-            .overlay(alignment: .top) { DustPuffs(trigger: puff).offset(y: 6) }
+            .overlay(alignment: .top) { DustPuffs(trigger: puff).offset(y: 12) }
             .overlay(alignment: .top) {
                 if let undoIcon {
                     FlyingAppIcon(image: undoIcon)
                         .scaleEffect(iconOut ? 0.75 : 0.2)
-                        .offset(y: iconOut ? -58 : 14)
+                        .offset(y: iconOut ? -54 : 18)
                         .opacity(iconOut ? 1 : 0)
                 }
             }

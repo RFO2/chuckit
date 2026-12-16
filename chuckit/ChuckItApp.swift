@@ -87,9 +87,9 @@ private struct QuickChuckToggle: View {
     var body: some View { Toggle("Quick Chuck (Skip Extra Confirm)", isOn: $enabled) }
 }
 
-/// RFO2 — App menu › Theme submenu for switching Chuckit's 4 studio finishes.
+/// RFO2 — App menu › Theme submenu for switching Chuckit's 5 studio finishes (App Muncher default).
 private struct ThemeMenuPicker: View {
-    @AppStorage(ChuckTheme.defaultsKey) private var selected = ChuckTheme.classicStudio.rawValue
+    @AppStorage(ChuckTheme.defaultsKey) private var selected = ChuckTheme.appMuncher.rawValue
     var body: some View {
         Menu("Theme") {
             ForEach(ChuckTheme.allCases) { theme in

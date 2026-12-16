@@ -104,7 +104,7 @@ struct InstalledAppsSheet: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(ChuckItPalette.controlSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(ChuckItPalette.hairline, lineWidth: 1)
@@ -122,8 +122,8 @@ struct InstalledAppsSheet: View {
                                 .padding(.vertical, 6)
                                 .background {
                                     if sortMode == mode {
-                                        Capsule().fill(Color.white)
-                                            .shadow(color: Color.black.opacity(0.07), radius: 2, y: 1)
+                                        Capsule().fill(ChuckItPalette.controlSurface)
+                                            .shadow(color: Color.black.opacity(ChuckTheme.current.isDark ? 0.24 : 0.07), radius: 2, y: 1)
                                     }
                                 }
                         }

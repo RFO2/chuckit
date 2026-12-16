@@ -45,65 +45,63 @@ struct DropView: View {
             ZStack {
                 let cardShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
                 cardShape
-                    .fill(isTargeted ? Color(red: 0.96, green: 0.98, blue: 1.0) : ChuckItPalette.dropArea)
+                    .fill(isTargeted ? ChuckItPalette.dropTargeted : ChuckItPalette.dropArea)
                     .overlay {
                         cardShape.strokeBorder(
-                            isTargeted ? ChuckItPalette.mascotBlue.opacity(0.65) : ChuckItPalette.hairline,
+                            isTargeted ? ChuckItPalette.mascotBlue.opacity(0.75) : ChuckItPalette.hairline,
                             style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: isTargeted ? [8, 6] : [])
                         )
                     }
                     .shadow(
-                        color: isTargeted ? ChuckItPalette.mascotBlue.opacity(0.14) : Color.black.opacity(0.05),
-                        radius: isTargeted ? 22 : 18,
-                        y: isTargeted ? 6 : 6
+                        color: isTargeted ? ChuckItPalette.mascotBlue.opacity(0.22) : Color.black.opacity(ChuckTheme.current.isDark ? 0.30 : 0.05),
+                        radius: isTargeted ? 24 : 18,
+                        y: 6
                     )
                     .shadow(color: Color.black.opacity(0.03), radius: 2, y: 1)
                     .animation(ChuckMotion.hover, value: isTargeted)
 
                 VStack(spacing: 14) {
-                    // RFO2 — Interactive mascot with 120Hz living idle breath, curious lid peek, and grounded shadow.
+                    // RFO2 — Interactive App Muncher monster mascot: curious idle breathing, eager wide-open
+                    // RFO2 — sharp-toothed jaw on drag hover, and joyful chomp recoil when an app drops in.
                     TimelineView(.animation(paused: reduceMotion || isTargeted || isChucking)) { context in
                         let t = max(0, context.date.timeIntervalSince(idleStartedAt))
-                        let breath = reduceMotion || isTargeted || isChucking ? 0.0 : sin(t * 2.3)
-                        // Subtle curious lid peek every ~4.6 seconds while idle.
-                        let peekCycle = t.truncatingRemainder(dividingBy: 4.6)
-                        let idlePeek = (!reduceMotion && !isTargeted && !isChucking && !isHoveringCard && peekCycle > 3.7 && peekCycle < 4.35)
-                            ? 0.14 * sin(((peekCycle - 3.7) / 0.65) * .pi)
-                            : 0.0
-                        let effectiveLid = max(lidOpen, idlePeek)
+                        let breath = reduceMotion || isTargeted || isChucking ? 0.0 : sin(t * 2.4)
                         let effectiveTilt: Double = (isTargeted && !reduceMotion && !isChucking)
                             ? -4
-                            : ((isHoveringCard && !reduceMotion && !isChucking) ? hoverTilt : breath * 1.1)
+                            : ((isHoveringCard && !reduceMotion && !isChucking) ? hoverTilt : breath * 1.4)
+                        let activePose: ChuckMonsterPose = dropSquash
+                            ? .gobbleChomp
+                            : ((isTargeted || (isChucking && lidOpen > 0.25)) ? .gobbleOpen : .idle)
 
                         ZStack(alignment: .bottom) {
                             Ellipse()
-                                .fill(Color.black.opacity(0.09))
-                                .frame(width: 92 - CGFloat(breath * 2.5), height: 14)
+                                .fill(Color.black.opacity(ChuckTheme.current.isDark ? 0.36 : 0.11))
+                                .frame(width: 98 - CGFloat(breath * 2.5), height: 15)
                                 .blur(radius: 5)
                                 .offset(y: 4)
 
-                            ChuckCanFigure(
-                                width: 120,
-                                lidOpen: effectiveLid,
+                            ChuckMonsterFigure(
+                                pose: activePose,
+                                size: 148,
                                 tilt: effectiveTilt,
-                                squashX: dropSquash ? 1.12 : CGFloat(1.0 - breath * 0.012),
-                                squashY: dropSquash ? 0.89 : CGFloat(1.0 + breath * 0.014),
-                                lidOpensRight: effectiveTilt > 0.5,
-                                suctionGlow: isTargeted ? ChuckItPalette.mascotBlue : .clear
+                                squashX: dropSquash ? 1.15 : CGFloat(1.0 - breath * 0.015),
+                                squashY: dropSquash ? 0.86 : CGFloat(1.0 + breath * 0.018),
+                                mouthGlow: isTargeted ? ChuckItPalette.mascotBlue : (isChucking ? ChuckItPalette.brandRed : .clear),
+                                mouthGlowStrength: activePose == .gobbleOpen ? 0.65 : 0
                             )
-                            .offset(y: CGFloat(-breath * 2.0))
-                            .scaleEffect(isTargeted && !reduceMotion ? 1.055 : 1.0)
+                            .offset(y: CGFloat(-breath * 2.2))
+                            .scaleEffect(isTargeted && !reduceMotion ? 1.07 : 1.0)
                             .animation(ChuckMotion.hover, value: isTargeted)
-                            .animation(.spring(duration: 0.24, bounce: 0.45), value: dropSquash)
+                            .animation(.spring(duration: 0.24, bounce: 0.48), value: dropSquash)
                             .overlay(alignment: .top) {
                                 DustPuffs(trigger: dropPuffTrigger)
-                                    .offset(y: 12)
+                                    .offset(y: 26)
                             }
                             .overlay(alignment: .top) {
                                 if let dropIcon {
                                     FlyingAppIcon(image: dropIcon)
                                         .scaleEffect(iconFallen ? 0.18 : 1)
-                                        .offset(y: iconFallen ? 18 : -64)
+                                        .offset(y: iconFallen ? 32 : -58)
                                         .opacity(iconFallen ? 0 : 1)
                                 }
                             }
@@ -117,9 +115,23 @@ struct DropView: View {
 
                     // Brand lockup
                     VStack(spacing: 6) {
-                        ChuckItWordmark(size: 34, weight: .black)
+                        HStack(spacing: 8) {
+                            ChuckItWordmark(size: 34, weight: .black)
+                            if ChuckTheme.current == .appMuncher {
+                                Text("APP MUNCHER")
+                                    .font(.system(size: 9.5, weight: .black, design: .rounded))
+                                    .tracking(1.1)
+                                    .foregroundColor(ChuckItPalette.mascotBlue)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(ChuckItPalette.mascotBlueSoft, in: Capsule())
+                                    .overlay {
+                                        Capsule().strokeBorder(ChuckItPalette.mascotBlue.opacity(0.32), lineWidth: 1)
+                                    }
+                            }
+                        }
 
-                        Text(isTargeted ? "Release to investigate leftovers" : "Drop an app here to find and safely remove its leftovers.")
+                        Text(isTargeted ? "Drop right in — Chuck’s ready to hunt leftovers!" : "Drop an app here to hunt down and safely munch its leftovers.")
                             .font(.subheadline)
                             .foregroundColor(isTargeted ? ChuckItPalette.mascotBlue : ChuckItPalette.inkSecondary)
                             .multilineTextAlignment(.center)
@@ -305,8 +317,8 @@ struct DropView: View {
             .background {
                 if active {
                     Capsule()
-                        .fill(Color.white)
-                        .shadow(color: Color.black.opacity(0.08), radius: 3, y: 1)
+                        .fill(ChuckItPalette.controlSurface)
+                        .shadow(color: Color.black.opacity(ChuckTheme.current.isDark ? 0.25 : 0.08), radius: 3, y: 1)
                 }
             }
         }

@@ -25,12 +25,12 @@ private struct GlassCard: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .padding(padding)
-            // RFO2 — Crisp Apple/Google light card: pure white surface, hairline stroke,
-            // RFO2 — and dual-layer ambient elevation without heavy blur in scroll views.
+            // RFO2 — Adaptive elevated studio card: crisp hairline stroke and dual-layer ambient elevation
+            // RFO2 — tuned for both dark App Muncher / Midnight Alley finishes and light studio themes.
             .background(ChuckItPalette.dropArea, in: shape)
             .overlay { shape.strokeBorder(ChuckItPalette.hairline, lineWidth: 1) }
-            .shadow(color: Color.black.opacity(0.045), radius: 14, y: 4)
-            .shadow(color: Color.black.opacity(0.03), radius: 2, y: 1)
+            .shadow(color: Color.black.opacity(ChuckTheme.current.isDark ? 0.30 : 0.045), radius: ChuckTheme.current.isDark ? 18 : 14, y: ChuckTheme.current.isDark ? 6 : 4)
+            .shadow(color: Color.black.opacity(ChuckTheme.current.isDark ? 0.16 : 0.03), radius: 2, y: 1)
     }
 }
 
@@ -114,7 +114,8 @@ struct ChuckPillButtonStyle: ButtonStyle {
         case .primaryBlue:
             return pressed ? ChuckItPalette.mascotBlue.opacity(0.86) : (hovering ? ChuckItPalette.mascotBlue.opacity(0.93) : ChuckItPalette.mascotBlue)
         case .secondaryWhite:
-            return pressed ? ChuckItPalette.surfaceMuted : (hovering ? Color(red: 0.985, green: 0.988, blue: 0.994) : .white)
+            // RFO2 — Adaptive elevated button fill so dark themes stay sleek instead of glaring white.
+            return pressed ? ChuckItPalette.surfaceMuted : (hovering ? ChuckItPalette.controlHover : ChuckItPalette.controlSurface)
         case .subtle:
             return pressed ? ChuckItPalette.surfaceMuted : (hovering ? ChuckItPalette.surfaceMuted.opacity(0.85) : ChuckItPalette.surfaceMuted.opacity(0.55))
         }
@@ -124,7 +125,7 @@ struct ChuckPillButtonStyle: ButtonStyle {
         switch variant {
         case .primaryRed: ChuckItPalette.brandRed.opacity(0.24)
         case .primaryBlue: ChuckItPalette.mascotBlue.opacity(0.22)
-        case .secondaryWhite: Color.black.opacity(0.05)
+        case .secondaryWhite: Color.black.opacity(ChuckTheme.current.isDark ? 0.22 : 0.05)
         case .subtle: .clear
         }
     }
