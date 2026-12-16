@@ -25,12 +25,20 @@ struct ChuckitWidgetProvider: TimelineProvider {
 struct ChuckitWidgetView: View {
     var body: some View {
         ZStack {
-            Image("ChuckWidgetMascot")
-                .resizable()
-                .widgetAccentedRenderingMode(.fullColor)
-                .scaledToFit()
-                .padding(10)
-                .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
+            // RFO2 — Guard widgetAccentedRenderingMode for macOS 14 deployment target compatibility under Xcode 27 SDK.
+            Group {
+                if #available(macOS 15.0, *) {
+                    Image("ChuckWidgetMascot")
+                        .resizable()
+                        .widgetAccentedRenderingMode(.fullColor)
+                } else {
+                    Image("ChuckWidgetMascot")
+                        .resizable()
+                }
+            }
+            .scaledToFit()
+            .padding(10)
+            .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel("Open Chuckit")

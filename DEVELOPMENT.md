@@ -48,7 +48,7 @@ flowchart TD
 | `chuckit/DeletionNotice.swift` | Holds the shared confirmation wording. |
 | `chuckit/DeletionService.swift` | Coordinates quitting, deduplication, native recycling, Finder fallback and receipts. |
 | `chuckit/FullDiskAccessSetup.swift` | Explains access/removal permissions and opens the corresponding settings. |
-| `chuckit/SearchingCan.swift` | Selects numbered mascot frames from elapsed animation time. |
+| `chuckit/SearchingCan.swift` | 120Hz ProMotion omnidirectional gobbling arena, arcade health-bar gauge, and victory banners. |
 | `chuckit/Wordmark.swift` | Shares the wordmark and screen palette. |
 | `ChuckitWidget/ChuckitWidget.swift` | Displays a static mascot and opens the main app. |
 | `Tests/RegressionTests.swift` | Runs disposable-fixture checks with an injected recycler. |
@@ -84,7 +84,7 @@ flowchart TD
 
 ## Art, animation and widget
 
-**RFO2 —** The main app's `Assets.xcassets` supplies its icon, drop-screen can and 22 numbered `ChuckActivity` images. `SearchingCan` maps elapsed time into the duration array. Index N corresponds to `ChuckActivityN`. Keeping that mapping intact avoids jumps when the mascot artwork changes. Reduce Motion pauses the timeline and selects a fixed pose.
+**RFO2 —** The main app's `Assets.xcassets` supplies its icon, drop-screen can (`ChuckCan`), and legacy `ChuckActivity` assets. `SearchingCan.swift` drives `ChuckCanFigure` plus a GPU-accelerated `Canvas` inside an uncapped `TimelineView(.animation)` for native 120Hz ProMotion omnidirectional gobbling, segmented arcade health-bar progress (`ChuckArcadeHealthBar`), and green victory celebrations (`ALL FOUND!` on scan completion and `COMPLETE!!!` on clean Trash sweeps). Reduce Motion pauses the timeline, shows a static centered can, and skips cinematic delays.
 
 **RFO2 —** The widget has a separate asset catalog because it is packaged as its own extension. Repeated filenames such as `Contents.json` and `Info.plist` describe different resources or targets; they are required files. They are not redundant Swift source copies.
 

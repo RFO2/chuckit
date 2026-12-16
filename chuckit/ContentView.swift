@@ -30,15 +30,63 @@ private extension Phase {
     }
 }
 
-/// RFO2 — A tiny bridge so the detached deletion engine can report progress.
+/// RFO2 — A tiny bridge so the detached deletion engine can report progress and victory beats.
 @MainActor
 final class DeleteProgressBridge: ObservableObject {
     @Published var value: Double = 0
     @Published var status: String = "Preparing selected items…"
+    @Published var startedAt: Date = Date()
+    @Published var workCompletedAt: Date? = nil
+    @Published var isVictory: Bool = false
+    @Published var victoryHeadline: String? = nil
+    @Published var victorySubline: String? = nil
 
     func set(_ newValue: Double, status newStatus: String? = nil) {
         value = newValue
         if let newStatus { status = newStatus }
+    }
+
+    func markWorkCompleted() {
+        value = 1.0
+        if workCompletedAt == nil { workCompletedAt = Date() }
+    }
+
+    func celebrateComplete(appName: String, itemCount: Int) {
+        value = 1.0
+        isVictory = true
+        victoryHeadline = "COMPLETE!!!"
+        victorySubline = "WINNER! \(itemCount) \(itemCount == 1 ? "item" : "items") moved cleanly to Trash"
+        status = "\(appName) chucked cleanly!"
+    }
+}
+
+/// RFO2 — Tracks cinematic 120Hz scan completion and the green ALL FOUND! victory beat.
+@MainActor
+final class ScanStageState: ObservableObject {
+    @Published var startedAt: Date = Date()
+    @Published var workCompletedAt: Date? = nil
+    @Published var isVictory: Bool = false
+    @Published var victoryHeadline: String? = nil
+    @Published var victorySubline: String? = nil
+    var onSkipCelebration: (() -> Void)? = nil
+
+    func reset() {
+        startedAt = Date()
+        workCompletedAt = nil
+        isVictory = false
+        victoryHeadline = nil
+        victorySubline = nil
+        onSkipCelebration = nil
+    }
+
+    func markWorkCompleted() {
+        if workCompletedAt == nil { workCompletedAt = Date() }
+    }
+
+    func celebrateFound(itemCount: Int) {
+        isVictory = true
+        victoryHeadline = "ALL FOUND!"
+        victorySubline = "Here’s what we found — \(itemCount) \(itemCount == 1 ? "item" : "items") ready to review"
     }
 }
 
@@ -54,6 +102,8 @@ struct ContentView: View {
     @State private var showingHistory = false
     @AppStorage(ChuckTheme.defaultsKey) private var themeRaw = ChuckTheme.classicStudio.rawValue
     @StateObject private var scanner = RelatedFileScanner()
+    // RFO2 — Coordinates smooth 120Hz scan pacing and the green ALL FOUND! victory banner.
+    @StateObject private var scanStage = ScanStageState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var activeTheme: ChuckTheme { ChuckTheme(rawValue: themeRaw) ?? .classicStudio }
@@ -71,9 +121,10 @@ struct ContentView: View {
                 }
 
             case .scanning(let target, _):
-                ScanProgressView(target: target, scanner: scanner) {
+                ScanProgressView(target: target, scanner: scanner, stage: scanStage) {
                     scanner.cancel()
                     investigation?.cancel()
+                    scanStage.reset()
                     appQueue.removeAll()
                     phase = .drop
                 }
@@ -146,7 +197,6 @@ struct ContentView: View {
             }
         }
         .toolbarBackground(ChuckItPalette.titlebar, for: .windowToolbar)
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         .modifier(HideWindowTitleModifier())
         .sheet(isPresented: $showingAccessFromMenu) {
             FullDiskAccessOnboarding { _ in showingAccessFromMenu = false }
@@ -212,6 +262,7 @@ struct ContentView: View {
         }
         FullDiskAccess.prepareScan()
         let limited = PrivacyGuard.isActive
+        scanStage.reset()
         phase = .scanning(target, scope)
         investigation?.cancel()
         investigation = Task { @MainActor in
@@ -221,6 +272,29 @@ struct ContentView: View {
                 result.warnings.insert("Full Disk Access is off, so protected app containers were skipped. Enable it to scan everywhere without prompts.", at: 0)
             }
             guard !Task.isCancelled else { return }
+
+            // RFO2 — Let the 120Hz arcade health bar finish its fluid fill and trigger ALL FOUND!
+            // RFO2 — unless Reduce Motion is enabled, which transitions straight to review.
+            if !reduceMotion {
+                scanStage.markWorkCompleted()
+                let elapsed = Date().timeIntervalSince(scanStage.startedAt)
+                let fillWait = max(0.32, 2.05 - elapsed)
+                try? await Task.sleep(for: .seconds(fillWait))
+                guard !Task.isCancelled else { return }
+
+                scanStage.celebrateFound(itemCount: result.files.count)
+                ChuckMotion.victoryFanfare()
+                ChuckMotion.victoryTap()
+
+                var skipped = false
+                scanStage.onSkipCelebration = {
+                    skipped = true
+                    phase = .review(result, scope)
+                }
+                try? await Task.sleep(for: .seconds(1.20))
+                guard !Task.isCancelled, !skipped else { return }
+                scanStage.onSkipCelebration = nil
+            }
             phase = .review(result, scope)
         }
     }
@@ -256,6 +330,24 @@ struct ContentView: View {
                 }
             )
             let movedBytes = outcome.trashed.reduce(0) { $0 + $1.sizeBytes }
+
+            // RFO2 — Celebrate clean sweeps with the HUGE green COMPLETE!!! arcade victory beat.
+            // RFO2 — Partial failures skip victory celebration and go straight to honest failure details.
+            let cleanSweep = outcome.failed.isEmpty && !outcome.trashed.isEmpty
+            if !reduceMotion && cleanSweep {
+                await MainActor.run { bridge.markWorkCompleted() }
+                let elapsed = await MainActor.run { Date().timeIntervalSince(bridge.startedAt) }
+                let fillWait = max(0.30, 1.65 - elapsed)
+                try? await Task.sleep(for: .seconds(fillWait))
+
+                await MainActor.run {
+                    bridge.celebrateComplete(appName: target.name, itemCount: outcome.trashed.count)
+                    ChuckMotion.victoryFanfare()
+                    ChuckMotion.victoryTap()
+                }
+                try? await Task.sleep(for: .seconds(1.30))
+            }
+
             await MainActor.run {
                 phase = .done(
                     target: target,
@@ -272,17 +364,51 @@ struct ContentView: View {
 
 // MARK: - The scanning room
 
+/// RFO2 — Computes a continuous 120Hz cinematic health-bar charge from start time, live progress,
+/// RFO2 — and completion timestamp so the bar glides smoothly without staircase jumps.
+private func cinematicHealthProgress(
+    now: Date,
+    startedAt: Date,
+    completedAt: Date?,
+    realProgress: Double,
+    minDuration: TimeInterval,
+    isVictory: Bool
+) -> Double {
+    if isVictory { return 1.0 }
+    let elapsed = max(0, now.timeIntervalSince(startedAt))
+    let creep: (TimeInterval) -> Double = { t in
+        0.88 * (1.0 - exp(-t / 1.15))
+    }
+    if let doneAt = completedAt {
+        let doneElapsed = max(0, doneAt.timeIntervalSince(startedAt))
+        let baseAtDone = min(0.92, max(creep(doneElapsed), realProgress * 0.92))
+        let finishAt = max(doneAt.addingTimeInterval(0.32), startedAt.addingTimeInterval(minDuration))
+        let span = max(0.05, finishAt.timeIntervalSince(doneAt))
+        let frac = max(0, min(1, now.timeIntervalSince(doneAt) / span))
+        let eased = 1.0 - pow(1.0 - frac, 3)
+        return min(1.0, baseAtDone + (1.0 - baseAtDone) * eased)
+    }
+    return min(0.92, max(0.04, max(creep(elapsed), realProgress * 0.92)))
+}
+
 private struct ScanProgressView: View {
     let target: AppTarget
     @ObservedObject var scanner: RelatedFileScanner
+    @ObservedObject var stage: ScanStageState
     var onCancel: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: ChuckSpace.l) {
             Spacer()
 
             VStack(spacing: ChuckSpace.m) {
-                ChuckItSearchingCan()
+                ChuckItSearchingCan(
+                    mode: .scanning,
+                    isVictory: stage.isVictory,
+                    victoryHeadline: stage.victoryHeadline,
+                    victorySubline: stage.victorySubline
+                )
 
                 HStack(spacing: 10) {
                     Image(nsImage: BundleInspector.icon(for: target.url))
@@ -290,23 +416,37 @@ private struct ScanProgressView: View {
                         .interpolation(.high)
                         .frame(width: 28, height: 28)
                         .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
-                    Text("Investigating \(target.name)…")
+                    Text(stage.isVictory ? "Here’s what we found for \(target.name)!" : "Investigating \(target.name)…")
                         .font(.system(size: 19, weight: .bold, design: .rounded))
-                        .foregroundColor(ChuckItPalette.inkPrimary)
+                        .foregroundColor(stage.isVictory ? ChuckItPalette.successGreen : ChuckItPalette.inkPrimary)
                 }
 
-                VStack(spacing: 10) {
-                    ProgressView(value: scanner.progress)
-                        .progressViewStyle(.linear)
-                        .tint(ChuckItPalette.mascotBlue)
-                        .frame(width: 300)
+                VStack(spacing: 12) {
+                    TimelineView(.animation(paused: reduceMotion)) { context in
+                        let displayValue = reduceMotion
+                            ? scanner.progress
+                            : cinematicHealthProgress(
+                                now: context.date,
+                                startedAt: stage.startedAt,
+                                completedAt: stage.workCompletedAt,
+                                realProgress: scanner.progress,
+                                minDuration: 2.05,
+                                isVictory: stage.isVictory
+                            )
+                        ChuckArcadeHealthBar(
+                            progress: displayValue,
+                            mode: .scanning,
+                            isVictory: stage.isVictory,
+                            rightBadge: stage.isVictory ? "READY" : nil
+                        )
+                    }
 
                     HStack(spacing: 8) {
                         ChuckBadge(
-                            text: scanner.currentDrawer,
-                            icon: "folder.fill",
-                            tint: ChuckItPalette.mascotBlue,
-                            background: ChuckItPalette.mascotBlueSoft
+                            text: stage.isVictory ? "Scan complete" : scanner.currentDrawer,
+                            icon: stage.isVictory ? "checkmark.circle.fill" : "folder.fill",
+                            tint: stage.isVictory ? ChuckItPalette.successGreen : ChuckItPalette.mascotBlue,
+                            background: stage.isVictory ? ChuckItPalette.successGreenSoft : ChuckItPalette.mascotBlueSoft
                         )
                         ChuckBadge(
                             text: "\(scanner.foundCount) \(scanner.foundCount == 1 ? "item" : "items")",
@@ -322,21 +462,28 @@ private struct ScanProgressView: View {
                         }
                     }
 
-                    Text(scanner.statusMessage)
+                    Text(stage.isVictory ? "Opening review list…" : scanner.statusMessage)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .font(.caption)
                         .foregroundColor(ChuckItPalette.inkTertiary)
-                        .frame(maxWidth: 340)
+                        .frame(maxWidth: 360)
                 }
             }
-            .padding(.horizontal, 36)
-            .padding(.vertical, 32)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 28)
             .glassCard(padding: 0, cornerRadius: 24)
 
-            Button("Cancel Scan", action: onCancel)
-                .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite, compact: true))
-                .keyboardShortcut(.cancelAction)
+            if stage.isVictory {
+                Button("See What We Found →") {
+                    stage.onSkipCelebration?()
+                }
+                .buttonStyle(ChuckPillButtonStyle(variant: .primaryBlue, compact: true))
+            } else {
+                Button("Cancel Scan", action: onCancel)
+                    .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite, compact: true))
+                    .keyboardShortcut(.cancelAction)
+            }
 
             Spacer()
         }
@@ -350,13 +497,19 @@ private struct ScanProgressView: View {
 private struct DeleteProgressView: View {
     let target: AppTarget
     @ObservedObject var bridge: DeleteProgressBridge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: ChuckSpace.l) {
             Spacer()
 
             VStack(spacing: ChuckSpace.m) {
-                ChuckItSearchingCan()
+                ChuckItSearchingCan(
+                    mode: .trashing,
+                    isVictory: bridge.isVictory,
+                    victoryHeadline: bridge.victoryHeadline,
+                    victorySubline: bridge.victorySubline
+                )
 
                 HStack(spacing: 10) {
                     Image(nsImage: BundleInspector.icon(for: target.url))
@@ -364,29 +517,45 @@ private struct DeleteProgressView: View {
                         .interpolation(.high)
                         .frame(width: 28, height: 28)
                         .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
-                    Text("Moving \(target.name) to Trash…")
+                    Text(bridge.isVictory ? "\(target.name) Chucked!" : "Moving \(target.name) to Trash…")
                         .font(.system(size: 19, weight: .bold, design: .rounded))
-                        .foregroundColor(ChuckItPalette.inkPrimary)
+                        .foregroundColor(bridge.isVictory ? ChuckItPalette.successGreen : ChuckItPalette.inkPrimary)
                 }
 
                 VStack(spacing: 10) {
-                    ProgressView(value: bridge.value)
-                        .progressViewStyle(.linear)
-                        .tint(ChuckItPalette.brandRed)
-                        .frame(width: 300)
+                    TimelineView(.animation(paused: reduceMotion)) { context in
+                        let displayValue = reduceMotion
+                            ? bridge.value
+                            : cinematicHealthProgress(
+                                now: context.date,
+                                startedAt: bridge.startedAt,
+                                completedAt: bridge.workCompletedAt,
+                                realProgress: bridge.value,
+                                minDuration: 1.65,
+                                isVictory: bridge.isVictory
+                            )
+                        ChuckArcadeHealthBar(
+                            progress: displayValue,
+                            mode: .trashing,
+                            isVictory: bridge.isVictory,
+                            rightBadge: bridge.isVictory ? "WINNER!" : nil
+                        )
+                    }
 
                     Text(bridge.status)
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(ChuckItPalette.inkSecondary)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(bridge.isVictory ? ChuckItPalette.successGreen : ChuckItPalette.inkSecondary)
 
-                    Text("macOS may ask for an administrator password for protected items.")
-                        .font(.caption2)
-                        .foregroundColor(ChuckItPalette.inkTertiary)
-                        .multilineTextAlignment(.center)
+                    if !bridge.isVictory {
+                        Text("macOS may ask for an administrator password for protected items.")
+                            .font(.caption2)
+                            .foregroundColor(ChuckItPalette.inkTertiary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
             }
-            .padding(.horizontal, 36)
-            .padding(.vertical, 32)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 28)
             .glassCard(padding: 0, cornerRadius: 24)
 
             Spacer()
@@ -483,6 +652,33 @@ private struct DoneView: View {
                 // Hero Receipt Card
                 VStack(spacing: ChuckSpace.s) {
                     can
+
+                    // RFO2 — Radiant green COMPLETE!!! winner banner on clean sweeps.
+                    if failed.isEmpty && trashedCount > 0 {
+                        HStack(spacing: 6) {
+                            Image(systemName: "trophy.fill")
+                                .font(.system(size: 13, weight: .black))
+                            Text("COMPLETE!!!")
+                                .font(.system(size: 20, weight: .black, design: .rounded))
+                                .tracking(1.2)
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule().fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.08, green: 0.78, blue: 0.40),
+                                        Color(red: 0.05, green: 0.60, blue: 0.30)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                        )
+                        .shadow(color: ChuckItPalette.successGreen.opacity(0.38), radius: 10, y: 3)
+                    }
 
                     VStack(spacing: 3) {
                         RollingBytes(bytes: shownBytes)
@@ -677,7 +873,8 @@ private struct DoneView: View {
             .padding(.vertical, ChuckSpace.l)
         }
         .onAppear {
-            if trashedCount > 0 { ChuckMotion.chime() }
+            // RFO2 — Avoid double chime when DeleteProgressView just played victoryFanfare on clean sweep.
+            if trashedCount > 0 && (reduceMotion || !failed.isEmpty) { ChuckMotion.chime() }
             guard !reduceMotion else { shownBytes = Double(trashedBytes); return }
             withAnimation(ChuckMotion.roll.delay(0.15)) { shownBytes = Double(trashedBytes) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -774,10 +971,13 @@ private struct ChuckHistorySheet: View {
     }
 }
 
+// RFO2 — Guard macOS 15+ window toolbar modifiers so macOS 14 deployment target compiles cleanly under Xcode 27 SDK.
 private struct HideWindowTitleModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *) {
-            content.toolbar(removing: .title)
+            content
+                .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+                .toolbar(removing: .title)
         } else {
             content
         }

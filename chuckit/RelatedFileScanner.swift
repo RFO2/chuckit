@@ -206,9 +206,11 @@ final class RelatedFileScanner: ObservableObject {
                     continue
                 }
                 visited += 1
-                if visited % 250 == 0 {
+                // RFO2 — Emit finer-grained progress updates so the 120Hz status bar tracks live traversal smoothly.
+                if visited % 40 == 0 {
                     onProgress(visited, entry.deletingLastPathComponent().path)
-                    onUpdate(baseProgress + (0.45 / Double(totalRoots)), location.description, files.count, discoveredBytes)
+                    let subStep = min(0.85, Double(visited % 800) / 800.0)
+                    onUpdate(baseProgress + (0.90 * subStep / Double(totalRoots)), location.description, files.count, discoveredBytes)
                 }
                 if excludedNames.contains(entry.lastPathComponent) || RemovalPolicy.contains(entry, in: target.url) {
                     iterator.skipDescendants(); continue

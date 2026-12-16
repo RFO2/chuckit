@@ -35,18 +35,36 @@ enum ChuckMotion {
         sound.play()
     }
 
+    /// RFO2 — Celebratory arcade fanfare ping for scan-locked and clean-sweep victory banners.
+    static func victoryFanfare() {
+        let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
+        guard enabled else { return }
+        let sound = (NSSound(named: "Hero") ?? NSSound(named: "Glass"))?.copy() as? NSSound
+        sound?.volume = 0.30
+        sound?.play()
+    }
+
     /// RFO2 — Trackpad tap where supported; silently nothing elsewhere.
     static func tap() {
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
     }
+
+    /// RFO2 — Stronger alignment tap when Chuck locks onto victory or snaps shut.
+    static func victoryTap() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
 }
 
 /// RFO2 — The ChuckCan image drawn as a body plus a hinged lid cut from the same art,
-/// RFO2 — so it stays pixel-identical at rest. lidOpen 0...1, tilt in degrees.
+/// RFO2 — so it stays pixel-identical at rest. lidOpen 0...1, tilt in degrees, plus optional
+/// RFO2 — 120Hz squash-and-stretch and 3D yaw turn for the omnidirectional gobbling arena.
 struct ChuckCanFigure: View {
     var width: CGFloat
     var lidOpen: Double = 0
     var tilt: Double = 0
+    var squashX: CGFloat = 1
+    var squashY: CGFloat = 1
+    var yaw: Double = 0
 
     /// RFO2 — Fraction of the artwork height occupied by the lid and rim.
     private let lidFraction: CGFloat = 0.345
@@ -63,14 +81,16 @@ struct ChuckCanFigure: View {
                     Rectangle().frame(height: height * lidFraction)
                 }
                 // RFO2 — The shadow deepens as the lid lifts away from the rim.
-                .shadow(color: .black.opacity(0.22 * lidOpen), radius: 6 * lidOpen, y: 3 * lidOpen)
-                .rotationEffect(.degrees(-30 * lidOpen),
+                .shadow(color: .black.opacity(0.24 * lidOpen), radius: 7 * lidOpen, y: 3.5 * lidOpen)
+                .rotationEffect(.degrees(-38 * lidOpen),
                                 anchor: UnitPoint(x: 0.93, y: lidFraction))
-                .offset(y: -4 * lidOpen)
+                .offset(y: -5.5 * lidOpen)
         }
         .frame(width: width, height: height)
         .compositingGroup()
+        .scaleEffect(x: squashX, y: squashY, anchor: .bottom)
         .rotationEffect(.degrees(tilt), anchor: .bottom)
+        .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
         .accessibilityHidden(true)
     }
 
