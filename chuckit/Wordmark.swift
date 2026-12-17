@@ -205,14 +205,18 @@ struct ChuckItWordmark: View {
     let weight: Font.Weight
 
     var body: some View {
-        // RFO2 — Primary AppMuncher wordmark with crisp ink "App" and baseball-stitch red "Muncher".
-        var word = AttributedString("AppMuncher")
-        word.foregroundColor = ChuckItPalette.inkPrimary
-        if let range = word.range(of: "Muncher") {
-            word[range].foregroundColor = ChuckItPalette.brandRed
+        // RFO2 — Two-run App Muncher wordmark with explicit foreground styles and fixedSize so macOS toolbars never clip or tint-wash "App".
+        HStack(spacing: 0) {
+            Text("App ")
+                .foregroundStyle(ChuckItPalette.inkPrimary)
+            Text("Muncher")
+                .foregroundStyle(ChuckItPalette.brandRed)
         }
-        return Text(word)
-            .font(.system(size: size, weight: weight, design: .rounded))
-            .tracking(-0.3)
+        .font(.system(size: size, weight: weight, design: .rounded))
+        .tracking(-0.3)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("App Muncher")
     }
 }

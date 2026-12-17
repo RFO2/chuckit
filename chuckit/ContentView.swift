@@ -166,6 +166,7 @@ struct ContentView: View {
         .animation(reduceMotion ? ChuckMotion.fade : ChuckMotion.screen, value: phase.key)
         .frame(minWidth: 560, idealWidth: 620, minHeight: 650, idealHeight: 700)
         .background(ChuckItPalette.surround)
+        .background(WindowAppearanceSync(theme: activeTheme))
         .preferredColorScheme(activeTheme.colorScheme)
         .id(themeRaw)
         .alert("Cannot uninstall this item", isPresented: Binding(get: { invalidAppMessage != nil }, set: { if !$0 { invalidAppMessage = nil } })) {
@@ -197,6 +198,7 @@ struct ContentView: View {
             }
         }
         .toolbarBackground(ChuckItPalette.titlebar, for: .windowToolbar)
+        .toolbarColorScheme(activeTheme.colorScheme, for: .windowToolbar)
         .modifier(HideWindowTitleModifier())
         .sheet(isPresented: $showingAccessFromMenu) {
             FullDiskAccessOnboarding { _ in showingAccessFromMenu = false }
@@ -976,6 +978,28 @@ private struct ChuckHistorySheet: View {
         .onAppear {
             logText = (try? String(contentsOf: ChuckHistory.logURL, encoding: .utf8)) ?? ""
         }
+    }
+}
+
+// RFO2 — Syncs native NSWindow appearance and titlebar chrome to the active ChuckTheme so dark themes never leave a light titlebar.
+private struct WindowAppearanceSync: NSViewRepresentable {
+    let theme: ChuckTheme
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { apply(to: view.window) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { apply(to: nsView.window) }
+    }
+
+    private func apply(to window: NSWindow?) {
+        guard let window else { return }
+        window.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
+        window.backgroundColor = NSColor(ChuckItPalette.titlebar)
+        window.title = "App Muncher"
     }
 }
 
