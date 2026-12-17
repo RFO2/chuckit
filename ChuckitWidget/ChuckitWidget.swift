@@ -25,7 +25,7 @@ struct ChuckitWidgetProvider: TimelineProvider {
 struct ChuckitWidgetView: View {
     var body: some View {
         ZStack {
-            // RFO2 — Guard widgetAccentedRenderingMode for macOS 14 deployment target compatibility under Xcode 27 SDK.
+            // RFO2 — Render the full-bleed App Muncher mascot seamlessly against matching deep indigo.
             Group {
                 if #available(macOS 15.0, *) {
                     Image("ChuckWidgetMascot")
@@ -36,9 +36,7 @@ struct ChuckitWidgetView: View {
                         .resizable()
                 }
             }
-            .scaledToFit()
-            .padding(10)
-            .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
+            .scaledToFill()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel("Open Chuckit")
@@ -48,12 +46,12 @@ struct ChuckitWidgetView: View {
         .containerBackground(for: .widget) {
             RadialGradient(
                 colors: [
-                    Color.white,
-                    Color(red: 0.945, green: 0.955, blue: 0.972)
+                    Color(red: 0.145, green: 0.215, blue: 0.365),
+                    Color(red: 0.045, green: 0.068, blue: 0.125)
                 ],
                 center: .center,
                 startRadius: 10,
-                endRadius: 110
+                endRadius: 115
             )
         }
     }

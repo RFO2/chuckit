@@ -81,7 +81,11 @@ struct FullDiskAccessOnboarding: View {
                     Circle()
                         .fill(checkShown ? ChuckItPalette.successGreenSoft : ChuckItPalette.mascotBlueSoft)
                         .frame(width: 96, height: 96)
-                    ChuckCanFigure(width: 58, lidOpen: lidOpen)
+                    // RFO2 — Show Chuck the App Muncher in the Full Disk Access sheet instead of legacy bin art.
+                    ChuckMonsterFigure(
+                        pose: checkShown ? .victory : (lidOpen > 0.25 ? .gobbleOpen : .idle),
+                        size: 76
+                    )
                         .opacity(checkShown ? 0.2 : 1)
                     if checkShown {
                         Image(systemName: "checkmark.circle.fill")
