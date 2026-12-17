@@ -167,7 +167,8 @@ struct ChuckItSearchingCan: View {
         .task(id: "\(mode)-\(isVictory)-\(reduceMotion)") {
             guard !reduceMotion, !isVictory else { return }
             let period = mode.beatDuration
-            let triggerPhase: Double = (mode == .scanning) ? 0.34 : 0.57
+            // RFO2 — Fire Cookie-Monster nom-nom-crunch clips early on each trashing beat so audio fills the chomp cycle.
+            let triggerPhase: Double = (mode == .scanning) ? 0.34 : 0.14
             var nextBeat = 0
             while !Task.isCancelled {
                 let elapsed = max(0, Date().timeIntervalSince(startedAt))
@@ -178,7 +179,7 @@ struct ChuckItSearchingCan: View {
                     if mode == .scanning {
                         ChuckMotion.spotPing()
                     } else {
-                        ChuckMotion.chompSnap()
+                        ChuckMotion.chompSnap(beat: nextBeat)
                         ChuckMotion.tap()
                     }
                 }

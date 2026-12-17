@@ -363,10 +363,10 @@ struct DropView: View {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
             withAnimation(ChuckMotion.lidSnap) { lidOpen = 0 }
-            // RFO2 — Tactile squash-and-stretch chomp recoil and dust puff on app drop.
+            // RFO2 — Tactile squash-and-stretch chomp recoil, dust puff, and Cookie-Monster crunch on app drop.
             dropSquash = true
             dropPuffTrigger += 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { ChuckMotion.thunk() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { ChuckMotion.dropMunch() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { dropSquash = false }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {

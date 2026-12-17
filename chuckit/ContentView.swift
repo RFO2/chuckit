@@ -100,13 +100,13 @@ struct ContentView: View {
     @State private var investigation: Task<Void, Never>?
     @State private var showingAccessFromMenu = false
     @State private var showingHistory = false
-    @AppStorage(ChuckTheme.defaultsKey) private var themeRaw = ChuckTheme.appMuncher.rawValue
+    @AppStorage(ChuckTheme.defaultsKey) private var themeRaw = ChuckTheme.classicStudio.rawValue
     @StateObject private var scanner = RelatedFileScanner()
     // RFO2 — Coordinates smooth 120Hz scan pacing and the green ALL FOUND! victory banner.
     @StateObject private var scanStage = ScanStageState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var activeTheme: ChuckTheme { ChuckTheme(rawValue: themeRaw) ?? .appMuncher }
+    private var activeTheme: ChuckTheme { ChuckTheme(rawValue: themeRaw) ?? .classicStudio }
 
     private var screenTransition: AnyTransition {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985))
@@ -344,7 +344,7 @@ struct ContentView: View {
 
                 await MainActor.run {
                     bridge.celebrateComplete(appName: target.name, itemCount: outcome.trashed.count)
-                    ChuckMotion.victoryFanfare()
+                    ChuckMotion.munchVictory()
                     ChuckMotion.victoryTap()
                 }
                 try? await Task.sleep(for: .seconds(1.30))

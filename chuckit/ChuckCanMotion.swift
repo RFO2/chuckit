@@ -43,15 +43,38 @@ enum ChuckMotion {
         sound.play()
     }
 
-    /// RFO2 — Playful crisp chomp accent when App Muncher Chuck snaps shut on a bite of files.
-    static func chompSnap() {
+    /// RFO2 — Cookie-Monster "OM NOM!" + crispy cookie crunch when an app drops into AppMuncher's jaw.
+    static func dropMunch() {
         let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
-        guard enabled, let sound = (NSSound(named: "Pop") ?? NSSound(named: "Bottle"))?.copy() as? NSSound else { return }
-        sound.volume = 0.22
-        sound.play()
+        guard enabled else { return }
+        if !MunchSoundPlayer.play(named: "munch_drop", volume: 0.72) {
+            thunk()
+        }
     }
 
-    /// RFO2 — Celebratory arcade fanfare ping for scan-locked and clean-sweep victory banners.
+    /// RFO2 — Cookie-Monster "OM NOM NOM!" + crispy cookie crunching synced to each gobble beat.
+    static func chompSnap(beat: Int = 0) {
+        let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
+        guard enabled else { return }
+        let clips = ["munch_nom_1", "munch_nom_2", "munch_nom_3"]
+        let clip = clips[((beat % clips.count) + clips.count) % clips.count]
+        if !MunchSoundPlayer.play(named: clip, volume: 0.70) {
+            guard let sound = (NSSound(named: "Pop") ?? NSSound(named: "Bottle"))?.copy() as? NSSound else { return }
+            sound.volume = 0.22
+            sound.play()
+        }
+    }
+
+    /// RFO2 — Satisfied final crunch + gravelly "Mmm, YUM!" + sparkle chime on clean deletion victory.
+    static func munchVictory() {
+        let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
+        guard enabled else { return }
+        if !MunchSoundPlayer.play(named: "munch_victory", volume: 0.76) {
+            victoryFanfare()
+        }
+    }
+
+    /// RFO2 — Celebratory arcade fanfare ping for scan-locked victory banners.
     static func victoryFanfare() {
         let enabled = UserDefaults.standard.object(forKey: soundDefaultsKey) as? Bool ?? true
         guard enabled else { return }
@@ -68,6 +91,37 @@ enum ChuckMotion {
     /// RFO2 — Stronger alignment tap when Chuck locks onto victory or snaps shut.
     static func victoryTap() {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+}
+
+/// RFO2 — Retains active polyphonic bundled WAV clips so overlapping Cookie-Monster chomps never clip or deallocate early.
+private enum MunchSoundPlayer {
+    @MainActor private static var templates: [String: NSSound] = [:]
+    @MainActor private static var active: [NSSound] = []
+
+    @discardableResult
+    static func play(named name: String, volume: Float) -> Bool {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds")
+            ?? Bundle.main.url(forResource: name, withExtension: "wav") else {
+            return false
+        }
+        DispatchQueue.main.async {
+            active.removeAll { !$0.isPlaying }
+            let base: NSSound
+            if let cached = templates[name] {
+                base = cached
+            } else if let loaded = NSSound(contentsOf: url, byReference: true) {
+                templates[name] = loaded
+                base = loaded
+            } else {
+                return
+            }
+            guard let instance = base.copy() as? NSSound else { return }
+            instance.volume = volume
+            active.append(instance)
+            instance.play()
+        }
+        return true
     }
 }
 

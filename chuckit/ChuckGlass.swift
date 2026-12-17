@@ -26,7 +26,7 @@ private struct GlassCard: ViewModifier {
         content
             .padding(padding)
             // RFO2 — Adaptive elevated studio card: crisp hairline stroke and dual-layer ambient elevation
-            // RFO2 — tuned for both dark App Muncher / Midnight Alley finishes and light studio themes.
+            // RFO2 — tuned for both dark Midnight Alley and light studio themes.
             .background(ChuckItPalette.dropArea, in: shape)
             .overlay { shape.strokeBorder(ChuckItPalette.hairline, lineWidth: 1) }
             .shadow(color: Color.black.opacity(ChuckTheme.current.isDark ? 0.30 : 0.045), radius: ChuckTheme.current.isDark ? 18 : 14, y: ChuckTheme.current.isDark ? 6 : 4)
