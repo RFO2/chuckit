@@ -187,9 +187,9 @@ struct ChuckItWordmark: View {
     let weight: Font.Weight
 
     var body: some View {
-        // RFO2 — Two-run App Muncher wordmark with explicit foreground styles and fixedSize so macOS toolbars never clip or tint-wash "App".
+        // RFO2 — Two-run one-word AppMuncher wordmark with explicit foreground styles and fixedSize so macOS toolbars never clip or tint-wash "App".
         HStack(spacing: 0) {
-            Text("App ")
+            Text("App")
                 .foregroundStyle(ChuckItPalette.inkPrimary)
             Text("Muncher")
                 .foregroundStyle(ChuckItPalette.brandRed)
@@ -199,6 +199,6 @@ struct ChuckItWordmark: View {
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("App Muncher")
+        .accessibilityLabel("AppMuncher")
     }
 }

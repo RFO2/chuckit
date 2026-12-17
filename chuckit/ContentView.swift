@@ -167,6 +167,10 @@ struct ContentView: View {
         .frame(minWidth: 560, idealWidth: 620, minHeight: 650, idealHeight: 700)
         .background(ChuckItPalette.surround)
         .background(WindowAppearanceSync(theme: activeTheme))
+        .overlay {
+            // RFO2 — Ambient Antigravity-style snowfall shown exclusively during Christmas week (Dec 20–26).
+            ChristmasSnowOverlay()
+        }
         .preferredColorScheme(activeTheme.colorScheme)
         .id(themeRaw)
         .alert("Cannot uninstall this item", isPresented: Binding(get: { invalidAppMessage != nil }, set: { if !$0 { invalidAppMessage = nil } })) {
@@ -999,7 +1003,7 @@ private struct WindowAppearanceSync: NSViewRepresentable {
         guard let window else { return }
         window.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
         window.backgroundColor = NSColor(ChuckItPalette.titlebar)
-        window.title = "App Muncher"
+        window.title = "AppMuncher"
     }
 }
 
