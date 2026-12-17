@@ -273,12 +273,12 @@ struct ContentView: View {
             }
             guard !Task.isCancelled else { return }
 
-            // RFO2 — Let Detective Chuck complete a full binocular-sweep & pile-grab cycle while the
+            // RFO2 — Let Detective Chuck complete a full lookout, binocular-sweep & pile-grab cycle while the
             // RFO2 — 120Hz arcade health bar fills smoothly into ALL FOUND! (skipped when Reduce Motion is on).
             if !reduceMotion {
                 scanStage.markWorkCompleted()
                 let elapsed = Date().timeIntervalSince(scanStage.startedAt)
-                let fillWait = max(0.32, 2.75 - elapsed)
+                let fillWait = max(0.32, 3.20 - elapsed)
                 try? await Task.sleep(for: .seconds(fillWait))
                 guard !Task.isCancelled else { return }
 
@@ -433,7 +433,7 @@ private struct ScanProgressView: View {
                                 startedAt: stage.startedAt,
                                 completedAt: stage.workCompletedAt,
                                 realProgress: scanner.progress,
-                                minDuration: 2.75,
+                                minDuration: 3.20,
                                 isVictory: stage.isVictory
                             )
                         ChuckArcadeHealthBar(

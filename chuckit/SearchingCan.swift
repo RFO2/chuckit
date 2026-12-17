@@ -17,7 +17,7 @@ enum ChuckActivityMode {
 
     var beatDuration: TimeInterval {
         switch self {
-        case .scanning: return 2.60
+        case .scanning: return 3.10
         case .trashing: return 0.78
         }
     }
@@ -108,6 +108,7 @@ struct ChuckItSearchingCan: View {
                             facingLeft: frame.facingLeft,
                             tilt: frame.tilt,
                             yaw: frame.yaw,
+                            pitch: frame.pitch,
                             squashX: frame.squashX * frame.scale,
                             squashY: frame.squashY * frame.scale,
                             mouthGlow: frame.mouthGlow,
@@ -166,7 +167,7 @@ struct ChuckItSearchingCan: View {
         .task(id: "\(mode)-\(isVictory)-\(reduceMotion)") {
             guard !reduceMotion, !isVictory else { return }
             let period = mode.beatDuration
-            let triggerPhase: Double = (mode == .scanning) ? 0.28 : 0.57
+            let triggerPhase: Double = (mode == .scanning) ? 0.34 : 0.57
             var nextBeat = 0
             while !Task.isCancelled {
                 let elapsed = max(0, Date().timeIntervalSince(startedAt))
@@ -213,6 +214,7 @@ struct ChuckItSearchingCan: View {
         var hopOffset: CGFloat
         var tilt: Double
         var yaw: Double
+        var pitch: Double
         var squashX: CGFloat
         var squashY: CGFloat
         var scale: CGFloat
@@ -296,6 +298,7 @@ struct ChuckItSearchingCan: View {
             hopOffset: CGFloat(primaryHop + idleCheerBob),
             tilt: Double(bounce * 8.0),
             yaw: Double(sin(vAge * 8.0) * 10.0 * exp(-2.2 * vAge)),
+            pitch: 0,
             squashX: CGFloat(1.0 - 0.08 * bounce),
             squashY: CGFloat(1.0 + 0.10 * bounce),
             scale: 1.12,
@@ -316,7 +319,7 @@ struct ChuckItSearchingCan: View {
         )
     }
 
-    // RFO2 — Act 1 (Scanning): Binocular sweep -> lock-on ping -> dash & grab pile -> haul onto center Evidence Stack.
+    // RFO2 — Act 1 (Scanning): Hand-over-eyes high & low lookout -> binocular lock-on -> dash & grab pile -> haul to Evidence Stack.
     private func evaluateScanFrame(elapsed: TimeInterval) -> StageFrame {
         let duration = mode.beatDuration
         let rawBeat = elapsed / duration
@@ -325,51 +328,78 @@ struct ChuckItSearchingCan: View {
 
         let targetIsLeft = (beatIndex % 2 == 0)
         let dir: CGFloat = targetIsLeft ? -1 : 1
-        let homeX: CGFloat = -dir * 26
+        let homeX: CGFloat = -dir * 24
         let grabX: CGFloat = dir * 118
         let dropX: CGFloat = dir * 32
         let baseY: CGFloat = 16
         let spotPoint = CGPoint(x: dir * 144, y: 20)
 
-        var pose: ChuckMonsterPose = .scout
+        var pose: ChuckMonsterPose = .lookHighRight
         var pos = CGPoint(x: homeX, y: baseY)
         var hop: CGFloat = 0
         var tilt: Double = 0
         var yaw: Double = 0
+        var pitch: Double = 0
         var squashX: CGFloat = 1
         var squashY: CGFloat = 1
         var scale: CGFloat = 1.0
-        var facingLeft = targetIsLeft
+        var facingLeft = false
         var beamStrength = 0.0
         var lockStrength = 0.0
         var pileBounce = 0.0
 
-        if u < 0.42 {
-            // RFO2 — Phase A: Detective binocular recon sweep + target lock-on!
+        if u < 0.24 {
+            // RFO2 — Phase A1: Hand-over-eyes lookout sweeping high on the opposite side, then crouching low toward the target!
+            let lookT = u / 0.24
+            facingLeft = false
+            if lookT < 0.50 {
+                let s = lookT / 0.50
+                let sway = sin(s * .pi)
+                pose = targetIsLeft ? .lookHighRight : .lookHighLeft
+                pos = CGPoint(x: homeX - dir * CGFloat(8.0 * sway), y: baseY - 2)
+                hop = CGFloat(-3.5 * sway)
+                tilt = Double(-dir) * (4.5 + 2.5 * sway)
+                yaw = Double(-dir) * (14.0 + 6.0 * sway)
+                pitch = -8.5
+                squashX = CGFloat(0.99)
+                squashY = CGFloat(1.02)
+            } else {
+                let s = (lookT - 0.50) / 0.50
+                let sway = sin(s * .pi)
+                pose = targetIsLeft ? .lookLowLeft : .lookLowRight
+                pos = CGPoint(x: homeX + dir * CGFloat(12.0 * easeSmooth(s)), y: baseY + 3)
+                hop = CGFloat(-4.5 * sin(min(1, s * 2.2) * .pi))
+                tilt = Double(dir) * (6.0 + 2.5 * sway)
+                yaw = Double(dir) * (13.0 + 5.0 * sway)
+                pitch = 8.0
+                squashX = CGFloat(1.04)
+                squashY = CGFloat(0.96)
+            }
+        } else if u < 0.46 {
+            // RFO2 — Phase A2: Detective raises binoculars with volumetric cyan beams and locks onto the spotted file pile!
             pose = .scout
-            let scoutT = u / 0.42
-            // RFO2 — Subtle investigative glance sweep before locking onto target side
-            facingLeft = scoutT < 0.24 ? !targetIsLeft : targetIsLeft
-            let creepX = homeX + dir * CGFloat(easeSmooth(max(0, (scoutT - 0.22) / 0.78)) * 18)
+            let scoutT = (u - 0.24) / 0.22
+            facingLeft = targetIsLeft
+            let creepX = homeX + dir * CGFloat(12.0 + easeSmooth(scoutT) * 10.0)
             pos = CGPoint(x: creepX, y: baseY)
-            beamStrength = scoutT < 0.12 ? (scoutT / 0.12) : 1.0
-            hop = CGFloat(-3.0 * abs(sin(scoutT * .pi * 2.5)))
+            beamStrength = scoutT < 0.16 ? (scoutT / 0.16) : 1.0
+            hop = CGFloat(-3.0 * abs(sin(scoutT * .pi * 2.0)))
             tilt = Double((facingLeft ? -1 : 1) * (3.5 + 3.0 * sin(scoutT * .pi * 2.0)))
 
-            if u >= 0.26 {
+            if u >= 0.32 {
                 // RFO2 — Target spotted! Excited anticipation hop + golden lock-on reticle!
-                let lockT = (u - 0.26) / 0.16
+                let lockT = (u - 0.32) / 0.14
                 lockStrength = sin(min(1, lockT) * .pi)
                 hop = CGFloat(-13.0 * sin(lockT * .pi))
                 squashX = CGFloat(1.0 - 0.06 * sin(lockT * .pi))
                 squashY = CGFloat(1.0 + 0.08 * sin(lockT * .pi))
                 scale = 1.03
             }
-        } else if u < 0.62 {
+        } else if u < 0.66 {
             // RFO2 — Phase B: Athletic dash out to the spotted hidden file cluster!
-            let dashT = (u - 0.42) / 0.20
+            let dashT = (u - 0.46) / 0.20
             let eased = easeSmooth(dashT)
-            pos = CGPoint(x: homeX + dir * 18 + (grabX - (homeX + dir * 18)) * CGFloat(eased), y: baseY)
+            pos = CGPoint(x: homeX + dir * 22 + (grabX - (homeX + dir * 22)) * CGFloat(eased), y: baseY)
             let speed = sin(dashT * .pi)
             hop = CGFloat(-12.0 * abs(sin(dashT * .pi * 2.0)))
             tilt = Double(dir) * 14.0 * speed
@@ -386,9 +416,9 @@ struct ChuckItSearchingCan: View {
                 facingLeft = targetIsLeft
             }
             lockStrength = max(0, 1.0 - dashT * 1.8)
-        } else if u < 0.88 {
+        } else if u < 0.89 {
             // RFO2 — Phase C: Hauling the overflowing armful of Mac folders & .plist sheets back to center Evidence Pile!
-            let haulT = (u - 0.62) / 0.26
+            let haulT = (u - 0.66) / 0.23
             let eased = easeSmooth(haulT)
             pos = CGPoint(x: grabX + (dropX - grabX) * CGFloat(eased), y: baseY)
             // RFO2 — Hauling from LEFT (-118 -> -32) moves RIGHT => use .grabRight; from RIGHT moves LEFT => .grabLeft!
@@ -402,13 +432,13 @@ struct ChuckItSearchingCan: View {
             squashY = CGFloat(1.0 - 0.04 * (1.0 - strideBob))
             scale = 1.06
         } else {
-            // RFO2 — Phase D: Toss onto growing Evidence Pile + spring bounce before next recon sweep!
-            let tossT = (u - 0.88) / 0.12
+            // RFO2 — Phase D: Toss onto growing Evidence Pile + spring bounce into next hand-over-eyes sweep!
+            let tossT = (u - 0.89) / 0.11
             let settle = easeSmooth(tossT)
-            let nextHomeX = dir * 26
+            let nextHomeX = dir * 24
             pos = CGPoint(x: dropX + (nextHomeX - dropX) * CGFloat(settle), y: baseY)
-            pose = tossT < 0.45 ? (targetIsLeft ? .grabRight : .grabLeft) : .scout
-            facingLeft = tossT >= 0.45 ? !targetIsLeft : false
+            pose = tossT < 0.45 ? (targetIsLeft ? .grabRight : .grabLeft) : (targetIsLeft ? .lookHighLeft : .lookHighRight)
+            facingLeft = false
             pileBounce = sin(tossT * .pi)
             let damp = exp(-4.0 * tossT) * sin(tossT * .pi * 2.0)
             squashX = CGFloat(1.0 + 0.10 * damp)
@@ -422,6 +452,7 @@ struct ChuckItSearchingCan: View {
             hopOffset: hop,
             tilt: tilt,
             yaw: yaw,
+            pitch: pitch,
             squashX: squashX,
             squashY: squashY,
             scale: scale,
@@ -493,6 +524,7 @@ struct ChuckItSearchingCan: View {
             hopOffset: hop,
             tilt: tilt,
             yaw: yaw,
+            pitch: 0,
             squashX: squashX,
             squashY: squashY,
             scale: scale * depthScale,
@@ -612,10 +644,10 @@ struct ChuckItSearchingCan: View {
             )
 
             // RFO2 — Hidden discovery spot on the active left/right edge waiting to be scooped!
-            if victoryAge == nil && frame.beatPhase < 0.58 {
+            if victoryAge == nil && frame.beatPhase < 0.62 {
                 let spotCanvas = CGPoint(x: center.x + frame.spotPoint.x, y: center.y + frame.spotPoint.y)
-                let lit = frame.beatPhase >= 0.22
-                let alpha = frame.beatPhase < 0.50 ? 1.0 : max(0, 1.0 - (frame.beatPhase - 0.50) / 0.08)
+                let lit = frame.beatPhase >= 0.28
+                let alpha = frame.beatPhase < 0.54 ? 1.0 : max(0, 1.0 - (frame.beatPhase - 0.54) / 0.08)
                 drawHiddenDiscoveryCluster(
                     in: &gc,
                     anchor: spotCanvas,
@@ -717,16 +749,16 @@ struct ChuckItSearchingCan: View {
             }
 
             // RFO2 — Cartoon speed-dust puffs behind Chuck's shoes during sprint!
-            if frame.beatPhase >= 0.42 && frame.beatPhase < 0.64 {
-                let dustT = (frame.beatPhase - 0.42) / 0.22
+            if frame.beatPhase >= 0.46 && frame.beatPhase < 0.68 {
+                let dustT = (frame.beatPhase - 0.46) / 0.22
                 let dir: CGFloat = frame.targetIsLeft ? -1 : 1
                 let footPt = CGPoint(x: chuckCenter.x - dir * 24, y: chuckCenter.y + 38)
                 drawSmokePuffs(in: &gc, origin: footPt, seed: frame.beatIndex, t: dustT, tint: Color.white.opacity(0.55), count: 4)
             }
 
             // RFO2 — Files flying into the Evidence Pile + comic FOUND! callout on toss!
-            if frame.beatPhase >= 0.84 {
-                let popT = min(1.0, (frame.beatPhase - 0.84) / 0.16)
+            if frame.beatPhase >= 0.86 {
+                let popT = min(1.0, (frame.beatPhase - 0.86) / 0.14)
                 let pileTop = CGPoint(x: center.x, y: center.y + 20)
                 drawArcadePopup(
                     in: &gc,

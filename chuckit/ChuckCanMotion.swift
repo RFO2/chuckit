@@ -178,6 +178,10 @@ struct DustPuffs: View {
 /// RFO2 — Canonical App Muncher cute monster trashcan pose vocabulary backed by halo-free 512px RGBA sprites.
 enum ChuckMonsterPose: String {
     case idle = "ChuckMunchIdle"
+    case lookHighRight = "ChuckMunchLookHighRight"
+    case lookHighLeft = "ChuckMunchLookHighLeft"
+    case lookLowRight = "ChuckMunchLookLowRight"
+    case lookLowLeft = "ChuckMunchLookLowLeft"
     case scout = "ChuckMunchScout"
     case grabRight = "ChuckMunchGrab"
     case grabLeft = "ChuckMunchGrabLeft"
@@ -186,14 +190,113 @@ enum ChuckMonsterPose: String {
     case victory = "ChuckMunchVictory"
 }
 
+/// RFO2 — Analytic 120Hz pose snapshot for Chuck's hand-over-eyes side-to-side, high-and-low lookout sweep.
+struct ChuckLookoutFrame {
+    var pose: ChuckMonsterPose
+    var offsetX: CGFloat
+    var offsetY: CGFloat
+    var tilt: Double
+    var yaw: Double
+    var pitch: Double
+    var squashX: CGFloat
+    var squashY: CGFloat
+
+    /// RFO2 — Evaluates a continuous 120Hz explorer lookout cycle (High-Left -> High-Right -> Low-Right -> Low-Left -> Center).
+    static func evaluate(elapsed: TimeInterval) -> ChuckLookoutFrame {
+        struct Keyframe {
+            let pose: ChuckMonsterPose
+            let x: Double
+            let y: Double
+            let tilt: Double
+            let yaw: Double
+            let pitch: Double
+            let sx: Double
+            let sy: Double
+            let swayX: Double
+            let swayYaw: Double
+        }
+
+        // RFO2 — Five expressive stops with distinct standing-tall high gazes, crouched low gazes, and a quick eager center glance.
+        let stops: [Keyframe] = [
+            Keyframe(pose: .lookHighLeft,  x: -12, y: -3.0, tilt: -4.5, yaw: -16, pitch: -8.5, sx: 0.99, sy: 1.02, swayX: -3.5, swayYaw: -4.5),
+            Keyframe(pose: .lookHighRight, x:  12, y: -3.0, tilt:  4.8, yaw:  16, pitch: -8.5, sx: 0.99, sy: 1.02, swayX:  3.5, swayYaw:  4.5),
+            Keyframe(pose: .lookLowRight,  x:  14, y:  3.5, tilt:  6.5, yaw:  15, pitch:  8.0, sx: 1.04, sy: 0.96, swayX:  3.5, swayYaw:  4.0),
+            Keyframe(pose: .lookLowLeft,   x: -14, y:  3.5, tilt: -6.5, yaw: -15, pitch:  8.0, sx: 1.04, sy: 0.96, swayX: -3.5, swayYaw: -4.0),
+            Keyframe(pose: .idle,          x:   0, y: -1.0, tilt:  0.0, yaw:   0, pitch:  0.0, sx: 1.00, sy: 1.00, swayX:  0.0, swayYaw:  0.0)
+        ]
+
+        // RFO2 — Unequal beat weights give each hand-over-eyes scan 1.45s to read clearly and 0.85s for the friendly center glance.
+        let weights: [Double] = [1.45, 1.45, 1.45, 1.45, 0.85]
+        let total = weights.reduce(0, +)
+        var t = elapsed.truncatingRemainder(dividingBy: total)
+        if t < 0 { t += total }
+
+        var idx = 0
+        for i in 0..<weights.count {
+            if t < weights[i] || i == weights.count - 1 {
+                idx = i
+                break
+            }
+            t -= weights[i]
+        }
+
+        let segFrac = max(0, min(1, t / weights[idx]))
+        let prev = stops[(idx - 1 + stops.count) % stops.count]
+        let curr = stops[idx]
+
+        // RFO2 — Smooth quintic transition over the first 28% of each beat, then an alive inquisitive hold-sway.
+        let transitionSpan = 0.28
+        let blend: Double
+        if segFrac < transitionSpan {
+            let u = segFrac / transitionSpan
+            blend = u * u * u * (u * (u * 6 - 15) + 10)
+        } else {
+            blend = 1.0
+        }
+
+        let holdFrac = segFrac > transitionSpan ? (segFrac - transitionSpan) / (1.0 - transitionSpan) : 0.0
+        let holdWave = sin(holdFrac * .pi)
+        let breath = sin(elapsed * 2.8)
+
+        // RFO2 — Elastic micro-hop & squash pulse centered on the sprite handoff so turns feel silky and hand-animated at 120Hz.
+        let turnImpulse = segFrac < transitionSpan ? sin((segFrac / transitionSpan) * .pi) : 0.0
+        let hopY = -4.2 * turnImpulse - (curr.pose == .idle ? 3.5 * sin(holdFrac * .pi) : 0.0)
+        let pulseSX = 0.035 * turnImpulse
+        let pulseSY = -0.030 * turnImpulse
+
+        let x = prev.x + (curr.x - prev.x) * blend + curr.swayX * holdWave
+        let y = prev.y + (curr.y - prev.y) * blend + hopY - breath * 1.4
+        let tilt = prev.tilt + (curr.tilt - prev.tilt) * blend + breath * 1.1
+        let yaw = prev.yaw + (curr.yaw - prev.yaw) * blend + curr.swayYaw * holdWave
+        let pitch = prev.pitch + (curr.pitch - prev.pitch) * blend
+        let sx = prev.sx + (curr.sx - prev.sx) * blend + pulseSX - breath * 0.010
+        let sy = prev.sy + (curr.sy - prev.sy) * blend + pulseSY + breath * 0.012
+
+        // RFO2 — Swap sprite right at the midpoint of the turn sweep so direction changes match body yaw seamlessly.
+        let activePose = segFrac < (transitionSpan * 0.48) ? prev.pose : curr.pose
+
+        return ChuckLookoutFrame(
+            pose: activePose,
+            offsetX: CGFloat(x),
+            offsetY: CGFloat(y),
+            tilt: tilt,
+            yaw: yaw,
+            pitch: pitch,
+            squashX: CGFloat(sx),
+            squashY: CGFloat(sy)
+        )
+    }
+}
+
 /// RFO2 — Renders the App Muncher monster character with true 120Hz ProMotion squash-and-stretch,
-/// RFO2 — velocity lean, 3D yaw, directional facing, and optional mouth/rim glow without raster jitter.
+/// RFO2 — velocity lean, 3D yaw & pitch, directional facing, and optional mouth/rim glow without raster jitter.
 struct ChuckMonsterFigure: View {
     var pose: ChuckMonsterPose
     var size: CGFloat = 136
     var facingLeft: Bool = false
     var tilt: Double = 0
     var yaw: Double = 0
+    var pitch: Double = 0
     var squashX: CGFloat = 1
     var squashY: CGFloat = 1
     var mouthGlow: Color = .clear
@@ -233,6 +336,7 @@ struct ChuckMonsterFigure: View {
         .compositingGroup()
         .scaleEffect(x: squashX, y: squashY, anchor: .bottom)
         .rotationEffect(.degrees(tilt), anchor: .bottom)
+        .rotation3DEffect(.degrees(pitch), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
         .rotation3DEffect(.degrees(yaw), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
         .accessibilityHidden(true)
     }

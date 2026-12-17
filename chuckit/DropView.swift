@@ -61,35 +61,46 @@ struct DropView: View {
                     .animation(ChuckMotion.hover, value: isTargeted)
 
                 VStack(spacing: 14) {
-                    // RFO2 — Interactive App Muncher monster mascot: curious idle breathing, eager wide-open
-                    // RFO2 — sharp-toothed jaw on drag hover, and joyful chomp recoil when an app drops in.
+                    // RFO2 — Interactive App Muncher mascot: actively looks around side-to-side, high and low
+                    // RFO2 — with his hand over his eyes while waiting, opens wide on drag hover, and chomps on drop.
                     TimelineView(.animation(paused: reduceMotion || isTargeted || isChucking)) { context in
                         let t = max(0, context.date.timeIntervalSince(idleStartedAt))
-                        let breath = reduceMotion || isTargeted || isChucking ? 0.0 : sin(t * 2.4)
+                        let isLookoutActive = !reduceMotion && !isTargeted && !isChucking
+                        let lookout = isLookoutActive
+                            ? ChuckLookoutFrame.evaluate(elapsed: t)
+                            : ChuckLookoutFrame(pose: .lookHighRight, offsetX: 0, offsetY: 0, tilt: 0, yaw: 0, pitch: 0, squashX: 1, squashY: 1)
+                        let hoverNudge = (isHoveringCard && isLookoutActive) ? hoverTilt * 0.45 : 0
                         let effectiveTilt: Double = (isTargeted && !reduceMotion && !isChucking)
                             ? -4
-                            : ((isHoveringCard && !reduceMotion && !isChucking) ? hoverTilt : breath * 1.4)
+                            : (isLookoutActive ? lookout.tilt + hoverNudge : 0)
                         let activePose: ChuckMonsterPose = dropSquash
                             ? .gobbleChomp
-                            : ((isTargeted || (isChucking && lidOpen > 0.25)) ? .gobbleOpen : .idle)
+                            : ((isTargeted || (isChucking && lidOpen > 0.25))
+                                ? .gobbleOpen
+                                : (reduceMotion ? .lookHighRight : lookout.pose))
+                        let activeOffsetX: CGFloat = isLookoutActive ? lookout.offsetX : 0
+                        let activeOffsetY: CGFloat = isLookoutActive ? lookout.offsetY : 0
+                        let shadowWidth: CGFloat = max(84, 102 + (isLookoutActive ? lookout.offsetY * 2.2 : 0))
 
                         ZStack(alignment: .bottom) {
                             Ellipse()
                                 .fill(Color.black.opacity(ChuckTheme.current.isDark ? 0.36 : 0.11))
-                                .frame(width: 98 - CGFloat(breath * 2.5), height: 15)
+                                .frame(width: shadowWidth, height: 15)
                                 .blur(radius: 5)
-                                .offset(y: 4)
+                                .offset(x: activeOffsetX * 0.85, y: 4)
 
                             ChuckMonsterFigure(
                                 pose: activePose,
-                                size: 148,
+                                size: 152,
                                 tilt: effectiveTilt,
-                                squashX: dropSquash ? 1.15 : CGFloat(1.0 - breath * 0.015),
-                                squashY: dropSquash ? 0.86 : CGFloat(1.0 + breath * 0.018),
+                                yaw: isLookoutActive ? lookout.yaw : 0,
+                                pitch: isLookoutActive ? lookout.pitch : 0,
+                                squashX: dropSquash ? 1.15 : lookout.squashX,
+                                squashY: dropSquash ? 0.86 : lookout.squashY,
                                 mouthGlow: isTargeted ? ChuckItPalette.mascotBlue : (isChucking ? ChuckItPalette.brandRed : .clear),
                                 mouthGlowStrength: activePose == .gobbleOpen ? 0.65 : 0
                             )
-                            .offset(y: CGFloat(-breath * 2.2))
+                            .offset(x: activeOffsetX, y: activeOffsetY)
                             .scaleEffect(isTargeted && !reduceMotion ? 1.07 : 1.0)
                             .animation(ChuckMotion.hover, value: isTargeted)
                             .animation(.spring(duration: 0.24, bounce: 0.48), value: dropSquash)
