@@ -39,7 +39,7 @@ struct ChuckitWidgetView: View {
             .scaledToFill()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel("Open Chuckit")
+        .accessibilityLabel("Open AppMuncher")
         // RFO2 — macOS routes this URL using the main app's ChuckitInfo.plist.
         // RFO2 — ChuckItApp accepts the open route and activates its window.
         .widgetURL(URL(string: "chuckit://open"))
@@ -64,8 +64,8 @@ struct ChuckitDesktopWidget: Widget {
         StaticConfiguration(kind: kind, provider: ChuckitWidgetProvider()) { _ in
             ChuckitWidgetView()
         }
-        .configurationDisplayName("Chuckit")
-        .description("Open Chuckit to review an app and move selected leftovers to Trash.")
+        .configurationDisplayName("AppMuncher")
+        .description("Open AppMuncher to review an app and move selected leftovers to Trash.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(false)

@@ -141,8 +141,8 @@ struct FullDiskAccessOnboarding: View {
                 // Crisp 3-step Apple/Google card
                 VStack(alignment: .leading, spacing: 12) {
                     stepRow(1, "Open **Full Disk Access** in System Settings.")
-                    stepRow(2, "Switch on **chuckit** in the list. Not listed? Drag the icon below into Settings or click **+**.")
-                    stepRow(3, "Return here — chuckit detects access automatically.")
+                    stepRow(2, "Switch on **AppMuncher** in the list. Not listed? Drag the icon below into Settings or click **+**.")
+                    stepRow(3, "Return here — AppMuncher detects access automatically.")
 
                     Divider().overlay(ChuckItPalette.hairline)
 
@@ -153,7 +153,7 @@ struct FullDiskAccessOnboarding: View {
                             .frame(width: 36, height: 36)
                             .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
                             .onDrag { NSItemProvider(contentsOf: Bundle.main.bundleURL) ?? NSItemProvider() }
-                            .help("Drag chuckit into the Full Disk Access list")
+                            .help("Drag AppMuncher into the Full Disk Access list")
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Drag this icon into Settings")
@@ -251,16 +251,16 @@ struct FullDiskAccessOnboarding: View {
 
     private var headlineText: String {
         if checkShown { return "You're all set." }
-        if relaunching { return "Reopening chuckit…" }
+        if relaunching { return "Reopening AppMuncher…" }
         if alreadyRelaunched { return "Permission still off." }
         return "Find every leftover cleanly."
     }
 
     private var subtitleText: String {
-        if checkShown { return "Full Disk Access is active. Chuckit can now inspect protected app containers and preferences." }
+        if checkShown { return "Full Disk Access is active. AppMuncher can now inspect protected app containers and preferences." }
         if relaunching { return "macOS applies Full Disk Access when an app reopens. One moment." }
-        if alreadyRelaunched { return "chuckit reopened, but macOS hasn't granted access yet. Verify chuckit is switched on in System Settings, then return here." }
-        return "Leftovers hide in protected containers and system caches. Granting Full Disk Access once lets chuckit scan thoroughly without repeated macOS prompts."
+        if alreadyRelaunched { return "AppMuncher reopened, but macOS hasn't granted access yet. Verify AppMuncher is switched on in System Settings, then return here." }
+        return "Leftovers hide in protected containers and system caches. Granting Full Disk Access once lets AppMuncher scan thoroughly without repeated macOS prompts."
     }
 
     private func stepRow(_ number: Int, _ markdown: String) -> some View {

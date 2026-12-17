@@ -28,8 +28,6 @@ struct DropView: View {
     @State private var hasFullDiskAccess = FullDiskAccess.isGranted
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lidOpen: Double = 0
-    @State private var hoverTilt: Double = 0
-    @State private var isHoveringCard = false
     @State private var dropIcon: NSImage?
     @State private var iconFallen = false
     @State private var isChucking = false
@@ -41,16 +39,37 @@ struct DropView: View {
 
     var body: some View {
         VStack(spacing: ChuckSpace.l) {
-            // Elevated Drop Canvas
+            // RFO2 — Elevated Drop Canvas with retro baseball-stitch dotted inner square
             ZStack {
                 let cardShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+                let innerStitch = RoundedRectangle(cornerRadius: 16, style: .continuous)
                 cardShape
                     .fill(isTargeted ? ChuckItPalette.dropTargeted : ChuckItPalette.dropArea)
                     .overlay {
                         cardShape.strokeBorder(
-                            isTargeted ? ChuckItPalette.mascotBlue.opacity(0.75) : ChuckItPalette.hairline,
-                            style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: isTargeted ? [8, 6] : [])
+                            isTargeted ? ChuckItPalette.mascotBlue.opacity(0.65) : ChuckItPalette.hairline,
+                            lineWidth: 1
                         )
+                    }
+                    .overlay {
+                        // RFO2 — Retro baseball-stitch dotted border inset around the inner drop square.
+                        ZStack {
+                            innerStitch
+                                .strokeBorder(
+                                    Color.black.opacity(ChuckTheme.current.isDark ? 0.36 : 0.08),
+                                    style: StrokeStyle(lineWidth: 2.6, lineCap: .round, dash: [7, 7])
+                                )
+                                .offset(y: 1)
+
+                            innerStitch
+                                .strokeBorder(
+                                    isTargeted
+                                        ? ChuckItPalette.mascotBlue.opacity(0.95)
+                                        : ChuckItPalette.brandRed.opacity(ChuckTheme.current.isDark ? 0.78 : 0.66),
+                                    style: StrokeStyle(lineWidth: isTargeted ? 2.4 : 2.0, lineCap: .round, dash: [7, 7])
+                                )
+                        }
+                        .padding(10)
                     }
                     .shadow(
                         color: isTargeted ? ChuckItPalette.mascotBlue.opacity(0.22) : Color.black.opacity(ChuckTheme.current.isDark ? 0.30 : 0.05),
@@ -61,46 +80,39 @@ struct DropView: View {
                     .animation(ChuckMotion.hover, value: isTargeted)
 
                 VStack(spacing: 14) {
-                    // RFO2 — Interactive App Muncher mascot: actively looks around side-to-side, high and low
-                    // RFO2 — with his hand over his eyes while waiting, opens wide on drag hover, and chomps on drop.
+                    // RFO2 — Planted App Muncher mascot: crisp pose-to-pose bulging-eye lookout holds
+                    // RFO2 — (zero shaky wobble), eager wide-open jaw on drag hover, and chomp recoil on drop.
                     TimelineView(.animation(paused: reduceMotion || isTargeted || isChucking)) { context in
                         let t = max(0, context.date.timeIntervalSince(idleStartedAt))
                         let isLookoutActive = !reduceMotion && !isTargeted && !isChucking
                         let lookout = isLookoutActive
                             ? ChuckLookoutFrame.evaluate(elapsed: t)
                             : ChuckLookoutFrame(pose: .lookHighRight, offsetX: 0, offsetY: 0, tilt: 0, yaw: 0, pitch: 0, squashX: 1, squashY: 1)
-                        let hoverNudge = (isHoveringCard && isLookoutActive) ? hoverTilt * 0.45 : 0
-                        let effectiveTilt: Double = (isTargeted && !reduceMotion && !isChucking)
-                            ? -4
-                            : (isLookoutActive ? lookout.tilt + hoverNudge : 0)
                         let activePose: ChuckMonsterPose = dropSquash
                             ? .gobbleChomp
                             : ((isTargeted || (isChucking && lidOpen > 0.25))
                                 ? .gobbleOpen
                                 : (reduceMotion ? .lookHighRight : lookout.pose))
-                        let activeOffsetX: CGFloat = isLookoutActive ? lookout.offsetX : 0
-                        let activeOffsetY: CGFloat = isLookoutActive ? lookout.offsetY : 0
-                        let shadowWidth: CGFloat = max(84, 102 + (isLookoutActive ? lookout.offsetY * 2.2 : 0))
 
                         ZStack(alignment: .bottom) {
                             Ellipse()
                                 .fill(Color.black.opacity(ChuckTheme.current.isDark ? 0.36 : 0.11))
-                                .frame(width: shadowWidth, height: 15)
+                                .frame(width: 102, height: 15)
                                 .blur(radius: 5)
-                                .offset(x: activeOffsetX * 0.85, y: 4)
+                                .offset(y: 4)
 
                             ChuckMonsterFigure(
                                 pose: activePose,
                                 size: 152,
-                                tilt: effectiveTilt,
-                                yaw: isLookoutActive ? lookout.yaw : 0,
-                                pitch: isLookoutActive ? lookout.pitch : 0,
+                                tilt: (isTargeted && !reduceMotion && !isChucking) ? -3 : 0,
+                                yaw: 0,
+                                pitch: 0,
                                 squashX: dropSquash ? 1.15 : lookout.squashX,
                                 squashY: dropSquash ? 0.86 : lookout.squashY,
                                 mouthGlow: isTargeted ? ChuckItPalette.mascotBlue : (isChucking ? ChuckItPalette.brandRed : .clear),
                                 mouthGlowStrength: activePose == .gobbleOpen ? 0.65 : 0
                             )
-                            .offset(x: activeOffsetX, y: activeOffsetY)
+                            .offset(y: isLookoutActive ? lookout.offsetY : 0)
                             .scaleEffect(isTargeted && !reduceMotion ? 1.07 : 1.0)
                             .animation(ChuckMotion.hover, value: isTargeted)
                             .animation(.spring(duration: 0.24, bounce: 0.48), value: dropSquash)
@@ -126,23 +138,10 @@ struct DropView: View {
 
                     // Brand lockup
                     VStack(spacing: 6) {
-                        HStack(spacing: 8) {
-                            ChuckItWordmark(size: 34, weight: .black)
-                            if ChuckTheme.current == .appMuncher {
-                                Text("APP MUNCHER")
-                                    .font(.system(size: 9.5, weight: .black, design: .rounded))
-                                    .tracking(1.1)
-                                    .foregroundColor(ChuckItPalette.mascotBlue)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3.5)
-                                    .background(ChuckItPalette.mascotBlueSoft, in: Capsule())
-                                    .overlay {
-                                        Capsule().strokeBorder(ChuckItPalette.mascotBlue.opacity(0.32), lineWidth: 1)
-                                    }
-                            }
-                        }
+                        // RFO2 — Centered AppMuncher hero wordmark without redundant subtitle badge.
+                        ChuckItWordmark(size: 34, weight: .black)
 
-                        Text(isTargeted ? "Drop right in — Chuck’s ready to hunt leftovers!" : "Drop an app here to hunt down and safely munch its leftovers.")
+                        Text(isTargeted ? "Drop right in — AppMuncher’s ready to hunt leftovers!" : "Drop an app here to hunt down and safely munch its leftovers.")
                             .font(.subheadline)
                             .foregroundColor(isTargeted ? ChuckItPalette.mascotBlue : ChuckItPalette.inkSecondary)
                             .multilineTextAlignment(.center)
@@ -186,25 +185,6 @@ struct DropView: View {
                 .padding(.vertical, 34)
             }
             .onDrop(of: [.fileURL], isTargeted: $isTargeted, perform: handleDrop)
-            .onContinuousHover { phase in
-                guard !reduceMotion, !isChucking, !isTargeted else { return }
-                switch phase {
-                case .active(let location):
-                    let normalized = ((location.x / 460.0) - 0.5) * 2.0
-                    let clamped = max(-1.0, min(1.0, normalized))
-                    withAnimation(.spring(duration: 0.25, bounce: 0.15)) {
-                        isHoveringCard = true
-                        hoverTilt = clamped * 4.5
-                        lidOpen = 0.08
-                    }
-                case .ended:
-                    withAnimation(ChuckMotion.hover) {
-                        isHoveringCard = false
-                        hoverTilt = 0
-                        lidOpen = 0
-                    }
-                }
-            }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Drop zone for Mac applications")
             .accessibilityHint("Drag one or more .app bundles here to inspect their leftovers before moving them to Trash.")

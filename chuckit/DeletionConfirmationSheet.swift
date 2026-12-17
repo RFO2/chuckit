@@ -89,7 +89,7 @@ struct DeletionConfirmationSheet: View {
                     Image(systemName: "arrow.uturn.backward.circle.fill")
                         .font(.caption)
                         .foregroundColor(ChuckItPalette.successGreen)
-                    Text("Items remain recoverable in macOS Trash. Chuckit never empties Trash.")
+                    Text("Items remain recoverable in macOS Trash. AppMuncher never empties Trash.")
                         .font(.caption)
                         .foregroundColor(ChuckItPalette.inkSecondary)
                 }

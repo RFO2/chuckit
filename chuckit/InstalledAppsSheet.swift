@@ -171,7 +171,7 @@ struct InstalledAppsSheet: View {
 
             // Footer
             HStack {
-                Text("Apple system apps and chuckit are hidden automatically.")
+                Text("Apple system apps and AppMuncher are hidden automatically.")
                     .font(.caption2)
                     .foregroundColor(ChuckItPalette.inkTertiary)
                 Spacer()

@@ -35,7 +35,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		115CA1B53074A3E300E847CB /* chuckit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = chuckit.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		115CA1B53074A3E300E847CB /* AppMuncher.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppMuncher.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C47C17A00000000000000001 /* ChuckitWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChuckitWidget.swift; sourceTree = "<group>"; };
 		C47C17A00000000000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C47C17A00000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -77,7 +77,7 @@
 		115CA1B63074A3E300E847CB /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				115CA1B53074A3E300E847CB /* chuckit.app */,
+				115CA1B53074A3E300E847CB /* AppMuncher.app */,
 				C47C17A00000000000000005 /* ChuckitWidgetExtension.appex */,
 			);
 			name = Products;
@@ -116,7 +116,7 @@
 			);
 			name = chuckit;
 			productName = chuckit;
-			productReference = 115CA1B53074A3E300E847CB /* chuckit.app */;
+			productReference = 115CA1B53074A3E300E847CB /* AppMuncher.app */;
 			productType = "com.apple.product-type.application";
 		};
 		C47C17A00000000000000010 /* ChuckitWidgetExtension */ = {
@@ -343,6 +343,7 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ChuckitInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = AppMuncher;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -350,7 +351,7 @@
 				);
 				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = toolebag.chuckit;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = AppMuncher;
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -377,6 +378,7 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ChuckitInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = AppMuncher;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -384,7 +386,7 @@
 				);
 				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = toolebag.chuckit;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = AppMuncher;
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -408,7 +410,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ChuckitWidget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Chuckit;
+				INFOPLIST_KEY_CFBundleDisplayName = AppMuncher;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -437,7 +439,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ChuckitWidget/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Chuckit;
+				INFOPLIST_KEY_CFBundleDisplayName = AppMuncher;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

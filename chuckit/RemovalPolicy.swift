@@ -68,7 +68,7 @@ enum RemovalPolicy {
     static func rejectionReason(for url: URL) -> String? {
         guard url.isFileURL else { return "Only local files can be removed." }
         guard InternalDrivePolicy.allows(url) else {
-            return "Chuckit only works with apps and files on this Mac's internal startup drive. External drives and network volumes are excluded."
+            return "AppMuncher only works with apps and files on this Mac's internal startup drive. External drives and network volumes are excluded."
         }
         let path = url.standardizedFileURL.path
         guard !url.standardizedFileURL.pathComponents.contains(".Trash"), !url.standardizedFileURL.pathComponents.contains(".Trashes") else {
@@ -89,7 +89,7 @@ enum RemovalPolicy {
         }
         let own = Bundle.main.bundleURL
         if own.pathExtension == "app", contains(url, in: own) || contains(own, in: url) {
-            return "Chuckit cannot remove itself or its containing folder."
+            return "AppMuncher cannot remove itself or its containing folder."
         }
         // RFO2 — RFO3 — Personal files, iCloud data, credentials and other users' homes are
         // RFO2 — never leftovers, and anything else must sit in a known app-data location.
@@ -152,7 +152,7 @@ enum ProtectedLocations {
         for folder in sensitiveFolders where under(homePath + "/" + folder) {
             // RFO2 — ~/.config itself is protected; a single app's folder inside it may go.
             if folder == ".config" || folder == ".local", path != homePath + "/" + folder { continue }
-            return "Personal data, iCloud and credential folders are protected. Chuckit never removes them."
+            return "Personal data, iCloud and credential folders are protected. AppMuncher never removes them."
         }
         for folder in personalFolders where under(homePath + "/" + folder) {
             if isApp && path != homePath + "/" + folder { return nil }
@@ -177,15 +177,15 @@ enum ProtectedLocations {
         }
         let temp = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().standardizedFileURL.path
         if (allowedRoots(home: homePath) + [temp]).contains(where: under) { return nil }
-        return "Chuckit only removes leftovers from app-data folders such as ~/Library. This item is somewhere personal files may live, so it was left alone."
+        return "AppMuncher only removes leftovers from app-data folders such as ~/Library. This item is somewhere personal files may live, so it was left alone."
     }
 
     // RFO2 — RFO3 — Apple's own apps (and chuckit) are never chuckable.
     static func appRefusal(bundleIdentifier: String?, url: URL, ownBundleIdentifier: String? = Bundle.main.bundleIdentifier) -> String? {
         let id = bundleIdentifier?.lowercased() ?? ""
-        if id.hasPrefix("com.apple.") { return "This is an Apple app that is part of macOS. Chuckit leaves Apple's apps alone." }
+        if id.hasPrefix("com.apple.") { return "This is an Apple app that is part of macOS. AppMuncher leaves Apple's apps alone." }
         if let own = ownBundleIdentifier?.lowercased(), !own.isEmpty, id == own || id.hasPrefix(own + ".") {
-            return "Chuckit can't chuck itself."
+            return "AppMuncher can't munch itself."
         }
         return nil
     }

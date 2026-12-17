@@ -205,9 +205,10 @@ struct ChuckItWordmark: View {
     let weight: Font.Weight
 
     var body: some View {
-        var word = AttributedString("chuckit")
+        // RFO2 — Primary AppMuncher wordmark with crisp ink "App" and baseball-stitch red "Muncher".
+        var word = AttributedString("AppMuncher")
         word.foregroundColor = ChuckItPalette.inkPrimary
-        if let range = word.range(of: "it") {
+        if let range = word.range(of: "Muncher") {
             word[range].foregroundColor = ChuckItPalette.brandRed
         }
         return Text(word)

@@ -56,7 +56,7 @@ final class DeleteProgressBridge: ObservableObject {
         isVictory = true
         victoryHeadline = "COMPLETE!!!"
         victorySubline = "WINNER! \(itemCount) \(itemCount == 1 ? "item" : "items") moved cleanly to Trash"
-        status = "\(appName) chucked cleanly!"
+        status = "\(appName) munched cleanly!"
     }
 }
 
@@ -192,7 +192,7 @@ struct ContentView: View {
                         .foregroundStyle(ChuckItPalette.inkSecondary)
                 }
                 .menuStyle(.borderlessButton)
-                .accessibilityLabel("Switch Chuckit theme")
+                .accessibilityLabel("Switch AppMuncher theme")
                 .help("Switch theme (\(activeTheme.rawValue))")
             }
         }
@@ -522,7 +522,7 @@ private struct DeleteProgressView: View {
                         .interpolation(.high)
                         .frame(width: 28, height: 28)
                         .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
-                    Text(bridge.isVictory ? "\(target.name) Chucked!" : "Moving \(target.name) to Trash…")
+                    Text(bridge.isVictory ? "\(target.name) Munched!" : "Moving \(target.name) to Trash…")
                         .font(.system(size: 19, weight: .bold, design: .rounded))
                         .foregroundColor(bridge.isVictory ? ChuckItPalette.successGreen : ChuckItPalette.inkPrimary)
                 }
@@ -758,7 +758,7 @@ private struct DoneView: View {
                                 .foregroundColor(ChuckItPalette.inkPrimary)
                         }
                         Text(needsFinderAuthorization
-                             ? "Allow chuckit to control Finder so Finder can move your reviewed items to Trash and handle administrator prompts."
+                             ? "Allow AppMuncher to control Finder so Finder can move your reviewed items to Trash and handle administrator prompts."
                              : hasBlockedApplication
                                 ? "Removing apps may require App Management permission or an administrator."
                                 : "macOS denied a move. Check file permissions and access to the selected app data.")
@@ -850,7 +850,7 @@ private struct DoneView: View {
                         Button {
                             undo()
                         } label: {
-                            Label("Undo Last Chuck", systemImage: "arrow.uturn.backward")
+                            Label("Undo Last Munch", systemImage: "arrow.uturn.backward")
                         }
                         .buttonStyle(ChuckPillButtonStyle(variant: .secondaryWhite))
                     }
@@ -870,7 +870,7 @@ private struct DoneView: View {
                         .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
                     } else {
                         Button(action: onAgain) {
-                            Label("Chuck Another App", systemImage: "plus")
+                            Label("Munch Another App", systemImage: "plus")
                         }
                         .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
                     }
@@ -907,7 +907,7 @@ private struct ChuckHistorySheet: View {
         VStack(alignment: .leading, spacing: ChuckSpace.m) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Chuck History")
+                    Text("AppMuncher History")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundColor(ChuckItPalette.inkPrimary)
                     Text(ChuckHistory.logURL.path)

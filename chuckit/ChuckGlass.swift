@@ -190,7 +190,7 @@ struct FullDiskAccessPill: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(isGranted ? "Full Disk Access is active — Chuckit can inspect protected app containers." : "Grant Full Disk Access so Chuckit can inspect protected app containers without prompts.")
+        .help(isGranted ? "Full Disk Access is active — AppMuncher can inspect protected app containers." : "Grant Full Disk Access so AppMuncher can inspect protected app containers without prompts.")
     }
 }
 

@@ -46,16 +46,16 @@ struct RemovalPermissionSetup: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 if forFinder {
-                    stepRow(1, "Open **System Settings → Privacy & Security → Automation**, expand **chuckit**, and enable **Finder**.")
+                    stepRow(1, "Open **System Settings → Privacy & Security → Automation**, expand **AppMuncher**, and enable **Finder**.")
                     stepRow(2, "Finder moves only your reviewed items to Trash and handles any administrator prompt directly.")
                 } else if forApplication {
-                    stepRow(1, "Open **System Settings → Privacy & Security → App Management**, add this copy of **chuckit** with **+**, and enable it.")
+                    stepRow(1, "Open **System Settings → Privacy & Security → App Management**, add this copy of **AppMuncher** with **+**, and enable it.")
                     stepRow(2, "If the app belongs to another Mac user, click **Show in Finder** on the results screen and move it to Trash directly.")
                 } else {
-                    stepRow(1, "Check **System Settings → Privacy & Security → Full Disk Access** for this copy of **chuckit**.")
+                    stepRow(1, "Check **System Settings → Privacy & Security → Full Disk Access** for this copy of **AppMuncher**.")
                     stepRow(2, "A locked file or item owned by another user can also be blocked — inspect it in Finder.")
                 }
-                stepRow(3, "Quit and reopen **chuckit** after changing a permission, then try again. macOS system files stay protected.")
+                stepRow(3, "Quit and reopen **AppMuncher** after changing a permission, then try again. macOS system files stay protected.")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassCard(padding: ChuckSpace.m)
@@ -64,7 +64,7 @@ struct RemovalPermissionSetup: View {
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                 } label: {
-                    Label("Reveal this copy of chuckit", systemImage: "folder")
+                    Label("Reveal this copy of AppMuncher", systemImage: "folder")
                 }
                 .buttonStyle(ChuckPillButtonStyle(variant: .subtle, compact: true))
                 Spacer()

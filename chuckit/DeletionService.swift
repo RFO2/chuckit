@@ -172,7 +172,7 @@ enum DeletionService {
                 failed.append(.init(file: file, reason: reason)); return false
             }
             guard !isAbsent(file.url) else {
-                failed.append(.init(file: file, reason: "This item is no longer at its reviewed location. It was skipped; Chuckit did not move it to Trash.")); return false
+                failed.append(.init(file: file, reason: "This item is no longer at its reviewed location. It was skipped; AppMuncher did not move it to Trash.")); return false
             }
             return true
         }
@@ -203,7 +203,7 @@ enum DeletionService {
                         reason += " This app is owned by another Mac user; Finder may require an administrator password to move it."
                     }
                 } else if help == .appData {
-                    reason += " Check the item's permissions and Full Disk Access for this copy of Chuckit."
+                    reason += " Check the item's permissions and Full Disk Access for this copy of AppMuncher."
                 }
                 failed.append(.init(file: file, reason: reason, permissionHelp: help))
             }
@@ -428,7 +428,7 @@ enum FinderTrashService {
                 }
                 if code == -1743 {
                     return .init(destinations: destinations,
-                        failureMessage: "Finder authorization was not granted. Allow Chuckit to control Finder in Privacy & Security → Automation, then quit and reopen Chuckit and retry. Chuckit only uses Finder to move reviewed items to Trash.",
+                        failureMessage: "Finder authorization was not granted. Allow AppMuncher to control Finder in Privacy & Security → Automation, then quit and reopen AppMuncher and retry. AppMuncher only uses Finder to move reviewed items to Trash.",
                         permissionDenied: true, permissionHelp: .finderAutomation)
                 }
                 let message = error[NSAppleScript.errorMessage] as? String ?? "Finder refused the move."
@@ -443,7 +443,7 @@ enum FinderTrashService {
             }
             guard let destination = locateInTrash(original: url, identity: identity),
                   DeletionService.confirmedTrashMove(from: url, to: destination) else {
-                firstFailure = firstFailure ?? ("The item left its original location but Chuckit could not verify it in Trash, so the move is unverified. Check Trash manually before retrying. Nothing was permanently deleted.", false, nil)
+                firstFailure = firstFailure ?? ("The item left its original location but AppMuncher could not verify it in Trash, so the move is unverified. Check Trash manually before retrying. Nothing was permanently deleted.", false, nil)
                 continue
             }
             DeletionService.recordDiagnostic(stage: "finder", urls: [url], receipt: .init(destinations: [url: destination], failureMessage: nil))

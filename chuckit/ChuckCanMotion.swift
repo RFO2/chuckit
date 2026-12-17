@@ -190,7 +190,7 @@ enum ChuckMonsterPose: String {
     case victory = "ChuckMunchVictory"
 }
 
-/// RFO2 — Analytic 120Hz pose snapshot for Chuck's hand-over-eyes side-to-side, high-and-low lookout sweep.
+/// RFO2 — Analytic pose snapshot for Chuck's crisp, planted hand-over-head bulging-eye lookout cycle.
 struct ChuckLookoutFrame {
     var pose: ChuckMonsterPose
     var offsetX: CGFloat
@@ -201,87 +201,63 @@ struct ChuckLookoutFrame {
     var squashX: CGFloat
     var squashY: CGFloat
 
-    /// RFO2 — Evaluates a continuous 120Hz explorer lookout cycle (High-Left -> High-Right -> Low-Right -> Low-Left -> Center).
+    /// RFO2 — Classic cartoon pose-to-pose lookout timing: snappy 0.14s single-pop entry followed by
+    /// RFO2 — a completely rock-steady planted hold (zero continuous sine wobble, zero 3D skewing).
     static func evaluate(elapsed: TimeInterval) -> ChuckLookoutFrame {
-        struct Keyframe {
-            let pose: ChuckMonsterPose
-            let x: Double
-            let y: Double
-            let tilt: Double
-            let yaw: Double
-            let pitch: Double
-            let sx: Double
-            let sy: Double
-            let swayX: Double
-            let swayYaw: Double
-        }
-
-        // RFO2 — Five expressive stops with distinct standing-tall high gazes, crouched low gazes, and a quick eager center glance.
-        let stops: [Keyframe] = [
-            Keyframe(pose: .lookHighLeft,  x: -12, y: -3.0, tilt: -4.5, yaw: -16, pitch: -8.5, sx: 0.99, sy: 1.02, swayX: -3.5, swayYaw: -4.5),
-            Keyframe(pose: .lookHighRight, x:  12, y: -3.0, tilt:  4.8, yaw:  16, pitch: -8.5, sx: 0.99, sy: 1.02, swayX:  3.5, swayYaw:  4.5),
-            Keyframe(pose: .lookLowRight,  x:  14, y:  3.5, tilt:  6.5, yaw:  15, pitch:  8.0, sx: 1.04, sy: 0.96, swayX:  3.5, swayYaw:  4.0),
-            Keyframe(pose: .lookLowLeft,   x: -14, y:  3.5, tilt: -6.5, yaw: -15, pitch:  8.0, sx: 1.04, sy: 0.96, swayX: -3.5, swayYaw: -4.0),
-            Keyframe(pose: .idle,          x:   0, y: -1.0, tilt:  0.0, yaw:   0, pitch:  0.0, sx: 1.00, sy: 1.00, swayX:  0.0, swayYaw:  0.0)
+        // RFO2 — Idle (normal eyes) -> High-Left -> High-Right -> crouched Low-Right -> crouched Low-Left (big bulging eyes).
+        let stops: [(pose: ChuckMonsterPose, duration: Double, popStyle: Int)] = [
+            (.idle,          1.15, 0),
+            (.lookHighLeft,  1.45, 1),
+            (.lookHighRight, 1.45, 1),
+            (.lookLowRight,  1.45, 2),
+            (.lookLowLeft,   1.45, 2)
         ]
 
-        // RFO2 — Unequal beat weights give each hand-over-eyes scan 1.45s to read clearly and 0.85s for the friendly center glance.
-        let weights: [Double] = [1.45, 1.45, 1.45, 1.45, 0.85]
-        let total = weights.reduce(0, +)
-        var t = elapsed.truncatingRemainder(dividingBy: total)
-        if t < 0 { t += total }
+        let total = stops.reduce(0.0) { $0 + $1.duration }
+        var local = elapsed.truncatingRemainder(dividingBy: total)
+        if local < 0 { local += total }
 
-        var idx = 0
-        for i in 0..<weights.count {
-            if t < weights[i] || i == weights.count - 1 {
-                idx = i
+        var chosen = stops[0]
+        for stop in stops {
+            if local < stop.duration {
+                chosen = stop
                 break
             }
-            t -= weights[i]
+            local -= stop.duration
         }
 
-        let segFrac = max(0, min(1, t / weights[idx]))
-        let prev = stops[(idx - 1 + stops.count) % stops.count]
-        let curr = stops[idx]
+        // RFO2 — Single crisp 0.14s cartoon pop settle right as Chuck snaps into a pose, then 100% still hold!
+        let popWindow = 0.14
+        let pop = local < popWindow ? sin((local / popWindow) * .pi) : 0.0
 
-        // RFO2 — Smooth quintic transition over the first 28% of each beat, then an alive inquisitive hold-sway.
-        let transitionSpan = 0.28
-        let blend: Double
-        if segFrac < transitionSpan {
-            let u = segFrac / transitionSpan
-            blend = u * u * u * (u * (u * 6 - 15) + 10)
-        } else {
-            blend = 1.0
+        let offsetY: Double
+        let sx: Double
+        let sy: Double
+        switch chosen.popStyle {
+        case 1:
+            // RFO2 — Crisp upward eye-bulge pop as Chuck throws his hand up over his brow looking high.
+            offsetY = -3.0 * pop
+            sx = 1.0 - 0.032 * pop
+            sy = 1.0 + 0.048 * pop
+        case 2:
+            // RFO2 — Crisp grounded crouch settle as Chuck bends his knees peering low.
+            offsetY = 2.0 * pop
+            sx = 1.0 + 0.045 * pop
+            sy = 1.0 - 0.040 * pop
+        default:
+            // RFO2 — Subtle relaxed settle returning to calm idle stance.
+            offsetY = 0.0
+            sx = 1.0 + 0.022 * pop
+            sy = 1.0 - 0.022 * pop
         }
-
-        let holdFrac = segFrac > transitionSpan ? (segFrac - transitionSpan) / (1.0 - transitionSpan) : 0.0
-        let holdWave = sin(holdFrac * .pi)
-        let breath = sin(elapsed * 2.8)
-
-        // RFO2 — Elastic micro-hop & squash pulse centered on the sprite handoff so turns feel silky and hand-animated at 120Hz.
-        let turnImpulse = segFrac < transitionSpan ? sin((segFrac / transitionSpan) * .pi) : 0.0
-        let hopY = -4.2 * turnImpulse - (curr.pose == .idle ? 3.5 * sin(holdFrac * .pi) : 0.0)
-        let pulseSX = 0.035 * turnImpulse
-        let pulseSY = -0.030 * turnImpulse
-
-        let x = prev.x + (curr.x - prev.x) * blend + curr.swayX * holdWave
-        let y = prev.y + (curr.y - prev.y) * blend + hopY - breath * 1.4
-        let tilt = prev.tilt + (curr.tilt - prev.tilt) * blend + breath * 1.1
-        let yaw = prev.yaw + (curr.yaw - prev.yaw) * blend + curr.swayYaw * holdWave
-        let pitch = prev.pitch + (curr.pitch - prev.pitch) * blend
-        let sx = prev.sx + (curr.sx - prev.sx) * blend + pulseSX - breath * 0.010
-        let sy = prev.sy + (curr.sy - prev.sy) * blend + pulseSY + breath * 0.012
-
-        // RFO2 — Swap sprite right at the midpoint of the turn sweep so direction changes match body yaw seamlessly.
-        let activePose = segFrac < (transitionSpan * 0.48) ? prev.pose : curr.pose
 
         return ChuckLookoutFrame(
-            pose: activePose,
-            offsetX: CGFloat(x),
-            offsetY: CGFloat(y),
-            tilt: tilt,
-            yaw: yaw,
-            pitch: pitch,
+            pose: chosen.pose,
+            offsetX: 0,
+            offsetY: CGFloat(offsetY),
+            tilt: 0,
+            yaw: 0,
+            pitch: 0,
             squashX: CGFloat(sx),
             squashY: CGFloat(sy)
         )

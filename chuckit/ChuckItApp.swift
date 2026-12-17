@@ -64,7 +64,7 @@ struct ChuckItApp: App {
 
                 Divider()
 
-                Button("View Chuck History…") {
+                Button("View AppMuncher History…") {
                     NotificationCenter.default.post(name: ContentView.showHistoryNotification, object: nil)
                 }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
@@ -84,7 +84,7 @@ private struct SoundEffectsToggle: View {
 /// RFO2 — App menu › Quick Chuck (1-click move to recoverable Trash).
 private struct QuickChuckToggle: View {
     @AppStorage(ChuckMotion.quickChuckDefaultsKey) private var enabled = false
-    var body: some View { Toggle("Quick Chuck (Skip Extra Confirm)", isOn: $enabled) }
+    var body: some View { Toggle("Quick Munch (Skip Extra Confirm)", isOn: $enabled) }
 }
 
 /// RFO2 — App menu › Theme submenu for switching Chuckit's 5 studio finishes (App Muncher default).

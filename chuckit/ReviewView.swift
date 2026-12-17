@@ -638,12 +638,12 @@ struct ReviewView: View {
                     Text("Moves to Trash. Undo anytime.")
                         .font(.caption2)
                         .foregroundColor(ChuckItPalette.inkTertiary)
-                    Toggle("Quick Chuck", isOn: $quickChuck)
+                    Toggle("Quick Munch", isOn: $quickChuck)
                         .toggleStyle(.checkbox)
                         .controlSize(.mini)
                         .font(.caption2.weight(.medium))
                         .foregroundColor(ChuckItPalette.inkSecondary)
-                        .accessibilityLabel("Quick Chuck")
+                        .accessibilityLabel("Quick Munch")
                         .accessibilityHint("Skips the extra confirmation sheet and moves checked items straight to recoverable Trash.")
                         .help("Skip the extra confirmation sheet and move checked items directly to recoverable Trash.")
                     if quickChuck {
@@ -671,8 +671,8 @@ struct ReviewView: View {
                     Image(systemName: quickChuck ? "bolt.fill" : "trash.fill")
                         .font(.system(size: 12, weight: .semibold))
                     HStack(spacing: 0) {
-                        Text("chuck")
-                        Text("it").opacity(0.85)
+                        Text("Munch")
+                        Text(" It").opacity(0.88)
                     }
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                 }
@@ -681,7 +681,7 @@ struct ReviewView: View {
             .buttonStyle(ChuckPillButtonStyle(variant: .primaryRed))
             .disabled(selected.isEmpty)
             .keyboardShortcut(.delete, modifiers: .command)
-            .accessibilityLabel(quickChuck ? "Quick Chuck selected items to Trash" : "Review and move selected items to Trash")
+            .accessibilityLabel(quickChuck ? "Quick Munch selected items to Trash" : "Review and move selected items to Trash")
         }
         .glassCard(padding: 14)
     }

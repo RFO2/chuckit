@@ -339,7 +339,7 @@ struct ChuckItSearchingCan: View {
         var hop: CGFloat = 0
         var tilt: Double = 0
         var yaw: Double = 0
-        var pitch: Double = 0
+        let pitch: Double = 0
         var squashX: CGFloat = 1
         var squashY: CGFloat = 1
         var scale: CGFloat = 1.0
@@ -348,51 +348,44 @@ struct ChuckItSearchingCan: View {
         var lockStrength = 0.0
         var pileBounce = 0.0
 
-        if u < 0.24 {
-            // RFO2 — Phase A1: Hand-over-eyes lookout sweeping high on the opposite side, then crouching low toward the target!
-            let lookT = u / 0.24
+        if u < 0.26 {
+            // RFO2 — Phase A1: Crisp, planted hand-over-head bulging-eye glances (high opposite -> crouched low toward target, zero wobble!).
+            let lookT = u / 0.26
             facingLeft = false
             if lookT < 0.50 {
                 let s = lookT / 0.50
-                let sway = sin(s * .pi)
+                let pop = s < 0.22 ? sin((s / 0.22) * .pi) : 0.0
                 pose = targetIsLeft ? .lookHighRight : .lookHighLeft
-                pos = CGPoint(x: homeX - dir * CGFloat(8.0 * sway), y: baseY - 2)
-                hop = CGFloat(-3.5 * sway)
-                tilt = Double(-dir) * (4.5 + 2.5 * sway)
-                yaw = Double(-dir) * (14.0 + 6.0 * sway)
-                pitch = -8.5
-                squashX = CGFloat(0.99)
-                squashY = CGFloat(1.02)
+                pos = CGPoint(x: homeX, y: baseY)
+                hop = CGFloat(-3.0 * pop)
+                squashX = CGFloat(1.0 - 0.03 * pop)
+                squashY = CGFloat(1.0 + 0.045 * pop)
             } else {
                 let s = (lookT - 0.50) / 0.50
-                let sway = sin(s * .pi)
+                let pop = s < 0.22 ? sin((s / 0.22) * .pi) : 0.0
                 pose = targetIsLeft ? .lookLowLeft : .lookLowRight
-                pos = CGPoint(x: homeX + dir * CGFloat(12.0 * easeSmooth(s)), y: baseY + 3)
-                hop = CGFloat(-4.5 * sin(min(1, s * 2.2) * .pi))
-                tilt = Double(dir) * (6.0 + 2.5 * sway)
-                yaw = Double(dir) * (13.0 + 5.0 * sway)
-                pitch = 8.0
-                squashX = CGFloat(1.04)
-                squashY = CGFloat(0.96)
+                pos = CGPoint(x: homeX + dir * 8, y: baseY + 1)
+                hop = CGFloat(2.0 * pop)
+                squashX = CGFloat(1.0 + 0.04 * pop)
+                squashY = CGFloat(1.0 - 0.035 * pop)
             }
         } else if u < 0.46 {
-            // RFO2 — Phase A2: Detective raises binoculars with volumetric cyan beams and locks onto the spotted file pile!
+            // RFO2 — Phase A2: Detective raises binoculars steadily with volumetric cyan beams and locks onto the spotted file pile!
             pose = .scout
-            let scoutT = (u - 0.24) / 0.22
+            let scoutT = (u - 0.26) / 0.20
             facingLeft = targetIsLeft
-            let creepX = homeX + dir * CGFloat(12.0 + easeSmooth(scoutT) * 10.0)
+            let creepX = homeX + dir * CGFloat(8.0 + easeSmooth(scoutT) * 14.0)
             pos = CGPoint(x: creepX, y: baseY)
             beamStrength = scoutT < 0.16 ? (scoutT / 0.16) : 1.0
-            hop = CGFloat(-3.0 * abs(sin(scoutT * .pi * 2.0)))
-            tilt = Double((facingLeft ? -1 : 1) * (3.5 + 3.0 * sin(scoutT * .pi * 2.0)))
+            tilt = Double((facingLeft ? -1 : 1) * 2.5)
 
             if u >= 0.32 {
-                // RFO2 — Target spotted! Excited anticipation hop + golden lock-on reticle!
+                // RFO2 — Target spotted! Crisp anticipation hop + golden lock-on reticle!
                 let lockT = (u - 0.32) / 0.14
                 lockStrength = sin(min(1, lockT) * .pi)
-                hop = CGFloat(-13.0 * sin(lockT * .pi))
-                squashX = CGFloat(1.0 - 0.06 * sin(lockT * .pi))
-                squashY = CGFloat(1.0 + 0.08 * sin(lockT * .pi))
+                hop = CGFloat(-11.0 * sin(lockT * .pi))
+                squashX = CGFloat(1.0 - 0.05 * sin(lockT * .pi))
+                squashY = CGFloat(1.0 + 0.07 * sin(lockT * .pi))
                 scale = 1.03
             }
         } else if u < 0.66 {
