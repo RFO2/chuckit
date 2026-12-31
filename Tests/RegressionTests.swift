@@ -112,9 +112,15 @@ struct RegressionTests {
         check(normalScan.files.contains { $0.url == ownedContainerFile.deletingLastPathComponent().deletingLastPathComponent() && $0.isSelected && $0.locationDescription == "Container" }, "Normal scan missed the app-specific container root or category")
         check(normalScan.files.contains { $0.url.path == container.path && $0.isSelected && $0.locationDescription == "Container" }, "Normal scan missed UUID-named app container")
         check(normalScan.files.contains { $0.url == shared.deletingLastPathComponent() && !$0.isSelected && $0.locationDescription == "Group Container" }, "Normal scan missed the known shared app group or selected it automatically")
+        // RFO2: Exact name-only matches in app-data drawers must stay unchecked for manual confirmation.
         let exactAppSupport = try file("Library/Application Support/Fixture/settings.json").deletingLastPathComponent()
+        let exactCachesPlist = try file("Library/Caches/Fixture.plist")
+        let exactLogsDir = try file("Library/Logs/Fixture/app.log").deletingLastPathComponent()
         let exactScan = RelatedFileScanner.search(target: target, locations: ScanLocation.appData(for: target, home: root, systemLibrary: root.appendingPathComponent("SystemLibrary"), temporary: nil))
-        check(exactScan.files.contains { $0.url == exactAppSupport && $0.isSelected && $0.confidence == .exactName && $0.locationDescription == "Application Support" }, "Exact app-name folder in Application Support not pre-selected")
+        check(exactScan.files.contains { $0.url == exactAppSupport && !$0.isSelected && $0.confidence == .exactName && $0.locationDescription == "Application Support" && $0.reviewedIdentity != nil }, "Exact app-name folder in Application Support must stay unchecked with captured identity")
+        check(exactScan.files.contains { $0.url == exactCachesPlist && !$0.isSelected && $0.confidence == .exactName && $0.locationDescription == "Caches" && $0.reviewedIdentity != nil }, "Exact app-name plist in Caches must stay unchecked with captured identity")
+        check(exactScan.files.contains { $0.url == exactLogsDir && !$0.isSelected && $0.confidence == .exactName && $0.locationDescription == "Logs" && $0.reviewedIdentity != nil }, "Exact app-name folder in Logs must stay unchecked with captured identity")
+        check(exactScan.files.first { $0.url == app }?.reviewedIdentity == DeletionService.FileIdentity.of(app), "Main app bundle missing reviewedIdentity")
         let realHome = fm.homeDirectoryForCurrentUser.standardizedFileURL.path
         check(!ScanLocation.all.contains { $0.url.standardizedFileURL.path == realHome }, "Deep scan still enumerates top-level home personal folders")
         check(!normalScan.files.contains { personalMatches.contains($0.url) || $0.url == document }, "Normal scan entered personal folders")
@@ -284,6 +290,66 @@ struct RegressionTests {
         ChuckHistory.record(action: "undo", moves: [:], failures: [], to: historyLog)
         let historyText = (try? String(contentsOf: historyLog, encoding: .utf8)) ?? ""
         check(historyText.contains("moved  " + hidden.path) && historyText.contains("kept   " + other.path) && historyText.contains("undo"), "History log missing entries")
-        print("PASS: silent protected/unreadable scan exclusions; internal-drive-only selection, roots, symlinks, sizing, removal and receipts; scan scope, unrelated-file preservation, protected paths, deduplication, recoverable moves and restoration, same-name collisions, seven unusual filenames, missing items, partial failures, cancellation, false receipts, app-last ordering, personal/iCloud/credential protection, app-data allowlist, Apple-app and self refusal, shared-helper exclusion and history log. No real apps were removed.")
+        // RFO2: Verify file identity swap between review and trash is refused without calling recycler.
+        let swapRegular = try file("toctou/reviewed-regular.txt")
+        let swapRegularReviewed = RelatedFile(url: swapRegular, locationDescription: "Fixture", sizeBytes: 7, requiresAdmin: false, reviewedIdentity: DeletionService.FileIdentity.of(swapRegular))
+        let replacementRegular = try file("toctou/replacement-regular.txt")
+        try Data("different".utf8).write(to: replacementRegular)
+        try fm.removeItem(at: swapRegular)
+        try fm.moveItem(at: replacementRegular, to: swapRegular)
+        let swapRefused = await DeletionService.chuck([swapRegularReviewed], target: target, progress: { _ in }, recycler: mustNotRecycle)
+        check(swapRefused.trashed.isEmpty && swapRefused.failed.count == 1 && swapRefused.failed[0].reason.contains("changed since review"), "Replaced file was not refused before recycling")
+        check(fm.fileExists(atPath: swapRegular.path), "Swapped file should remain untouched")
+        // RFO2: Verify symlink replacement after review is caught by lstat identity check.
+        let swapLink = try file("toctou/reviewed-link.txt")
+        let swapLinkReviewed = RelatedFile(url: swapLink, locationDescription: "Fixture", sizeBytes: 7, requiresAdmin: false, reviewedIdentity: DeletionService.FileIdentity.of(swapLink))
+        let linkTarget = try file("toctou/link-target.txt")
+        try fm.removeItem(at: swapLink)
+        try fm.createSymbolicLink(at: swapLink, withDestinationURL: linkTarget)
+        let symlinkSwapRefused = await DeletionService.chuck([swapLinkReviewed], target: target, progress: { _ in }, recycler: mustNotRecycle)
+        check(symlinkSwapRefused.trashed.isEmpty && symlinkSwapRefused.failed.count == 1 && symlinkSwapRefused.failed[0].reason.contains("changed since review"), "Symlink replacement was not refused before recycling")
+        check(fm.fileExists(atPath: linkTarget.path), "Symlink target must remain untouched")
+        // RFO2: Verify standardized URL receipt lookup works and restorableIdentities blocks Trash swaps on Undo.
+        let undoOK = try file("undo-test/ok.txt")
+        let undoOKReviewed = RelatedFile(url: undoOK, locationDescription: "Fixture", sizeBytes: 7, requiresAdmin: false, reviewedIdentity: DeletionService.FileIdentity.of(undoOK))
+        let standardizedRecycler: DeletionService.Recycler = { urls in
+            var destinations: [URL: URL] = [:]
+            for url in urls {
+                let destination = trash.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+                try? FileManager.default.moveItem(at: url, to: destination)
+                destinations[url.standardizedFileURL] = destination
+            }
+            return .init(destinations: destinations, failureMessage: nil)
+        }
+        let undoOKOutcome = await DeletionService.chuck([undoOKReviewed], target: target, progress: { _ in }, recycler: standardizedRecycler)
+        check(undoOKOutcome.trashed.count == 1 && undoOKOutcome.restorableIdentities[undoOK] != nil, "Trash identity missing after confirmed move")
+        let undoOKResult = DeletionService.restore(undoOKOutcome.restorable, expectedIdentities: undoOKOutcome.restorableIdentities, historyLog: historyLog)
+        check(undoOKResult.restored == [undoOK] && undoOKResult.failed.isEmpty && fm.fileExists(atPath: undoOK.path), "Valid Undo with matching Trash identity failed")
+        let undoSwapped = try file("undo-test/swapped.txt")
+        let undoSwappedReviewed = RelatedFile(url: undoSwapped, locationDescription: "Fixture", sizeBytes: 7, requiresAdmin: false, reviewedIdentity: DeletionService.FileIdentity.of(undoSwapped))
+        let undoSwapOutcome = await DeletionService.chuck([undoSwappedReviewed], target: target, progress: { _ in }, recycler: fixtureRecycler)
+        guard let trashedSwappedURL = undoSwapOutcome.restorable[undoSwapped],
+              let expectedSwappedID = undoSwapOutcome.restorableIdentities[undoSwapped] else {
+            fatalError("Expected restorable entry and identity for Trash-swap test")
+        }
+        try fm.removeItem(at: trashedSwappedURL)
+        try Data("impostor".utf8).write(to: trashedSwappedURL)
+        check(DeletionService.FileIdentity.of(trashedSwappedURL) != expectedSwappedID, "Trash impostor unexpectedly matched original identity")
+        let undoSwapResult = DeletionService.restore(undoSwapOutcome.restorable, expectedIdentities: undoSwapOutcome.restorableIdentities, historyLog: historyLog)
+        check(undoSwapResult.restored.isEmpty && undoSwapResult.failed.count == 1 && undoSwapResult.failed[0].reason.contains("changed since it was moved"), "Trash identity swap was not refused on Undo")
+        check(!fm.fileExists(atPath: undoSwapped.path), "Swapped Trash item must not be restored to original path")
+        // RFO2: Verify protected personal/credential paths never reach recycler and Quick Chuck defaults false.
+        let realHomeURL = fm.homeDirectoryForCurrentUser
+        let protectedTargets = [
+            realHomeURL.appendingPathComponent("Documents/ChuckitProtectedSentinel.txt"),
+            realHomeURL.appendingPathComponent("Library/Keychains/ChuckitProtected.keychain-db")
+        ]
+        let protectedOutcome = await DeletionService.chuck(protectedTargets.map(related), target: target, progress: { _ in }, recycler: mustNotRecycle)
+        check(protectedOutcome.trashed.isEmpty && protectedOutcome.failed.count == protectedTargets.count, "Protected paths were not rejected before recycling")
+        let suiteName = "chuckit-defaults-test-" + UUID().uuidString
+        guard let freshDefaults = UserDefaults(suiteName: suiteName) else { fatalError("Failed to create isolated UserDefaults suite") }
+        defer { freshDefaults.removePersistentDomain(forName: suiteName) }
+        check(freshDefaults.bool(forKey: "quickChuckEnabled") == false, "quickChuckEnabled must default to false")
+        print("PASS: silent protected/unreadable scan exclusions; internal-drive-only selection, roots, symlinks, sizing, removal and receipts; scan scope, unrelated-file preservation, protected paths, deduplication, recoverable moves and restoration, exact-name manual review, TOCTOU file and symlink swap rejection, Undo Trash-identity verification, Quick Chuck default false, same-name collisions, seven unusual filenames, missing items, partial failures, cancellation, false receipts, app-last ordering, personal/iCloud/credential protection, app-data allowlist, Apple-app and self refusal, shared-helper exclusion and history log. No real apps were removed.")
     }
 }

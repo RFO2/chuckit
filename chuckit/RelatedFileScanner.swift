@@ -112,7 +112,7 @@ final class RelatedFileScanner: ObservableObject {
             return ScanResult(target: target, files: [], warnings: ["This app is outside the internal startup drive. External drives and network volumes are never searched."])
         }
         let appSize = size(of: target.url)
-        var files = [RelatedFile(url: target.url, locationDescription: "Application", sizeBytes: appSize, requiresAdmin: RemovalPolicy.needsAdmin(target.url), evidence: "Selected application", confidence: .application)]
+        var files = [RelatedFile(url: target.url, locationDescription: "Application", sizeBytes: appSize, requiresAdmin: RemovalPolicy.needsAdmin(target.url), evidence: "Selected application", confidence: .application, reviewedIdentity: DeletionService.FileIdentity.of(target.url))]
         var discoveredBytes: Int64 = appSize
         var seen: Set<String> = [target.url.standardizedFileURL.path]
         let excludedNames: Set<String> = [".Trash", ".Trashes", ".Spotlight-V100", ".fseventsd", ".git", "node_modules", "DerivedData", ".build", "Backups.backupdb"]
@@ -147,10 +147,11 @@ final class RelatedFileScanner: ObservableObject {
                 && exactDrawers.contains(category)
                 && MatchEngine.isExactAppDataNameMatch(entry.lastPathComponent, target: target)
             let finalConfidence: MatchConfidence = shared ? .sharedGroup : (isExactNameInDrawer ? .exactName : evidence.confidence)
-            let finalSelected = !shared && appData && (evidence.selected || isExactNameInDrawer)
+            // RFO2: Never auto-select name-only matches (including exact app names in drawers); require manual review.
+            let finalSelected = !shared && appData && evidence.selected
             let finalReason = shared
                 ? "Shared app group — review before selecting"
-                : (isExactNameInDrawer ? "Exact app name inside \(category)" : evidence.reason)
+                : (isExactNameInDrawer ? "Exact app name inside \(category) — review before selecting" : evidence.reason)
             files.append(RelatedFile(
                 url: entry,
                 locationDescription: category,
@@ -158,7 +159,8 @@ final class RelatedFileScanner: ObservableObject {
                 requiresAdmin: RemovalPolicy.needsAdmin(entry),
                 isSelected: finalSelected,
                 evidence: finalReason,
-                confidence: finalConfidence
+                confidence: finalConfidence,
+                reviewedIdentity: DeletionService.FileIdentity.of(entry)
             ))
             discoveredBytes += entrySize
             return true

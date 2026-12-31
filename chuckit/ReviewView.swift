@@ -60,8 +60,9 @@ struct ReviewView: View {
     private var selected: [RelatedFile] { files.filter(\.isSelected) }
     private var selectedBytes: Int64 { selected.reduce(0) { $0 + $1.sizeBytes } }
     private var totalBytes: Int64 { files.reduce(0) { $0 + $1.sizeBytes } }
+    // RFO2: Include exact name-only matches so the Needs Review filter matches unchecked rows.
     private var needsReviewCount: Int {
-        files.filter { $0.confidence == .nameMatch || $0.confidence == .sharedGroup }.count
+        files.filter { $0.confidence == .nameMatch || $0.confidence == .exactName || $0.confidence == .sharedGroup }.count
     }
 
     private var visibleFileIDs: [UUID] {
@@ -71,7 +72,7 @@ struct ReviewView: View {
             case .all: break
             case .selected: if !file.isSelected { return false }
             case .review:
-                if file.confidence != .nameMatch && file.confidence != .sharedGroup { return false }
+                if file.confidence != .nameMatch && file.confidence != .exactName && file.confidence != .sharedGroup { return false }
             }
             if query.isEmpty { return true }
             return file.displayName.lowercased().contains(query)
@@ -599,10 +600,12 @@ struct ReviewView: View {
                 background: ChuckItPalette.successGreenSoft
             )
         case .exactName:
+            // RFO2: Mark exact name-only matches with warning styling since they require manual review.
             ChuckBadge(
-                text: "App Folder",
-                tint: ChuckItPalette.mascotBlue,
-                background: ChuckItPalette.mascotBlueSoft
+                text: "Name Match",
+                icon: "eye",
+                tint: ChuckItPalette.warningAmber,
+                background: ChuckItPalette.warningAmberSoft
             )
         case .sharedGroup:
             ChuckBadge(

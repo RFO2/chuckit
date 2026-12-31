@@ -24,6 +24,8 @@ enum DeletionService {
         var failed: [Failure] = []
         var notices: [String] = []
         var restorable: [URL: URL] = [:]
+        // RFO2: Trash-destination identities captured after verified moves for safe Undo.
+        var restorableIdentities: [URL: FileIdentity] = [:]
     }
     /// RFO2 — Asked on the main actor when the app or a helper ignores a polite quit.
     /// RFO2 — Receives the running app names; returning true force quits them.
@@ -36,15 +38,16 @@ enum DeletionService {
         var permissionDenied = false
         var permissionHelp: PermissionHelp? = nil
     }
-    // RFO2 — Filesystem identity survives a rename within a volume (APFS file ID).
-    // RFO2 — A Trash receipt must identify the moved file itself; its old name is not proof.
+    // RFO2: Filesystem identity survives a rename within a volume (APFS file ID).
+    // RFO2: Uses lstat and file type so symlink swaps are caught without following links.
     struct FileIdentity: Hashable, Sendable {
         let device: dev_t
         let inode: ino_t
+        let fileType: mode_t
         static func of(_ url: URL) -> FileIdentity? {
             var st = stat()
-            guard stat(url.path, &st) == 0 else { return nil }
-            return FileIdentity(device: st.st_dev, inode: st.st_ino)
+            guard lstat(url.path, &st) == 0 else { return nil }
+            return FileIdentity(device: st.st_dev, inode: st.st_ino, fileType: st.st_mode & S_IFMT)
         }
     }
     typealias Recycler = @Sendable ([URL]) async -> TrashReceipt
@@ -93,6 +96,7 @@ enum DeletionService {
         var trashed: [RelatedFile] = []
         var notices: [String] = []
         var restorable: [URL: URL] = [:]
+        var restorableIdentities: [URL: FileIdentity] = [:]
         // RFO2 — Move selected leftovers first. Keep the main app when any selected move fails,
         // RFO2 — so the user can resolve the failure and retry from a known installation.
         let leftovers = ordered.filter { $0.url != target.url }
@@ -103,6 +107,7 @@ enum DeletionService {
             failed += leftoverOutcome.failed
             notices += leftoverOutcome.notices
             restorable.merge(leftoverOutcome.restorable) { first, _ in first }
+            restorableIdentities.merge(leftoverOutcome.restorableIdentities) { first, _ in first }
         }
         progress(0.75)
         if let appFile = ordered.first(where: { $0.url == target.url }) {
@@ -112,6 +117,7 @@ enum DeletionService {
                 failed += appOutcome.failed
                 notices += appOutcome.notices
                 restorable.merge(appOutcome.restorable) { first, _ in first }
+                restorableIdentities.merge(appOutcome.restorableIdentities) { first, _ in first }
             } else {
                 failed.append(.init(file: appFile, reason: "The app was kept because some selected items could not be moved to Trash. Resolve those errors and retry."))
             }
@@ -119,7 +125,7 @@ enum DeletionService {
         progress(1)
         // RFO2 — Real chucks (not test recyclers) are written to a local history log.
         if recycler == nil { ChuckHistory.record(action: "chucked \(target.name)", moves: restorable, failures: failed.map { ($0.file.url, $0.reason) }) }
-        return Outcome(trashed: trashed, failed: failed, notices: notices, restorable: restorable)
+        return Outcome(trashed: trashed, failed: failed, notices: notices, restorable: restorable, restorableIdentities: restorableIdentities)
     }
 
     /// RFO2 — Polls up to `attempts` × 100 ms; returns true while the app or a helper is still running.
@@ -136,16 +142,23 @@ enum DeletionService {
         }
     }
 
-    // RFO2 — Undo the most recent chuck: move each confirmed Trash item back to its
-    // RFO2 — original path. Never overwrite: an occupied original or a missing Trash item is
-    // RFO2 — reported and left alone. Each restore is verified at both ends.
-    static func restore(_ receipts: [URL: URL]) -> (restored: [URL], failed: [(url: URL, reason: String)]) {
+    // RFO2: Undo verifies each Trash item's recorded identity before moving it back.
+    static func restore(
+        _ receipts: [URL: URL],
+        expectedIdentities: [URL: FileIdentity] = [:],
+        historyLog: URL? = ChuckHistory.logURL
+    ) -> (restored: [URL], failed: [(url: URL, reason: String)]) {
         let fm = FileManager.default
         var restored: [URL] = []
         var failed: [(url: URL, reason: String)] = []
         for (original, trashed) in receipts.sorted(by: { $0.key.path.count < $1.key.path.count }) {
             guard trashed.pathComponents.contains(".Trash") || trashed.pathComponents.contains(".Trashes"), !isAbsent(trashed) else {
                 failed.append((original, "It is no longer in Trash.")); continue
+            }
+            if let expected = expectedIdentities[original] ?? expectedIdentities[original.standardizedFileURL] {
+                guard let current = FileIdentity.of(trashed), current == expected else {
+                    failed.append((original, "The item in Trash changed since it was moved. Undo was skipped; AppMuncher did not restore it.")); continue
+                }
             }
             guard isAbsent(original) else {
                 failed.append((original, "Something already exists at the original location; nothing was overwritten.")); continue
@@ -161,7 +174,9 @@ enum DeletionService {
                 failed.append((original, error.localizedDescription))
             }
         }
-        ChuckHistory.record(action: "undo", moves: Dictionary(uniqueKeysWithValues: restored.compactMap { o in receipts[o].map { ($0, o) } }), failures: failed.map { ($0.url, $0.reason) })
+        if let historyLog {
+            ChuckHistory.record(action: "undo", moves: Dictionary(uniqueKeysWithValues: restored.compactMap { o in receipts[o].map { ($0, o) } }), failures: failed.map { ($0.url, $0.reason) }, to: historyLog)
+        }
         return (restored, failed)
     }
 
@@ -173,6 +188,12 @@ enum DeletionService {
             }
             guard !isAbsent(file.url) else {
                 failed.append(.init(file: file, reason: "This item is no longer at its reviewed location. It was skipped; AppMuncher did not move it to Trash.")); return false
+            }
+            // RFO2: Reject items replaced or turned into symlinks between review and Trash.
+            if let expected = file.reviewedIdentity {
+                guard let current = FileIdentity.of(file.url), current == expected else {
+                    failed.append(.init(file: file, reason: "This item changed since review. It was skipped; AppMuncher did not move it to Trash.")); return false
+                }
             }
             return true
         }
@@ -189,10 +210,16 @@ enum DeletionService {
         recordDiagnostic(stage: "final", urls: ready.map(\.url), receipt: receipt)
         var trashed: [RelatedFile] = []
         var restorable: [URL: URL] = [:]
+        var restorableIdentities: [URL: FileIdentity] = [:]
         for file in ready {
-            if let destination = receipt.destinations[file.url], confirmedTrashMove(from: file.url, to: destination) {
+            // RFO2: Standardize receipt lookup across raw and standardized URL keys.
+            if let destination = receipt.destinations[file.url] ?? receipt.destinations[file.url.standardizedFileURL],
+               confirmedTrashMove(from: file.url, to: destination) {
                 trashed.append(file)
                 restorable[file.url] = destination
+                if let trashedIdentity = FileIdentity.of(destination) {
+                    restorableIdentities[file.url] = trashedIdentity
+                }
             } else {
                 let help: PermissionHelp? = receipt.permissionHelp ?? (receipt.permissionDenied
                     ? (file.url.pathExtension.lowercased() == "app" ? .application : .appData) : nil)
@@ -208,7 +235,7 @@ enum DeletionService {
                 failed.append(.init(file: file, reason: reason, permissionHelp: help))
             }
         }
-        return Outcome(trashed: trashed, failed: failed, notices: notices, restorable: restorable)
+        return Outcome(trashed: trashed, failed: failed, notices: notices, restorable: restorable, restorableIdentities: restorableIdentities)
     }
 
     // RFO2 — NSWorkspace and Finder integration run on the main actor. The native callback
@@ -231,7 +258,7 @@ enum DeletionService {
     // RFO2 — Cancellation and an unverified disappearance must not start a second operation.
     static func completeReceipt(for urls: [URL], initial: TrashReceipt, fallback: Recycler) async -> TrashReceipt {
         guard initial.permissionDenied else { return initial }
-        let pending = urls.filter { initial.destinations[$0] == nil && !isAbsent($0) && RemovalPolicy.rejectionReason(for: $0) == nil }
+        let pending = urls.filter { initial.destinations[$0] == nil && initial.destinations[$0.standardizedFileURL] == nil && !isAbsent($0) && RemovalPolicy.rejectionReason(for: $0) == nil }
         guard !pending.isEmpty else { return initial }
         let recovered = await fallback(pending)
         return .init(destinations: initial.destinations.merging(recovered.destinations) { first, _ in first },

@@ -14,7 +14,7 @@ private enum Phase {
     case scanning(AppTarget, ScanScope)
     case review(ScanResult, ScanScope)
     case deleting(target: AppTarget, progress: DeleteProgressBridge)
-    case done(target: AppTarget, trashed: [RelatedFile], failed: [DeletionService.Failure], trashedBytes: Int64, notices: [String], restorable: [URL: URL])
+    case done(target: AppTarget, trashed: [RelatedFile], failed: [DeletionService.Failure], trashedBytes: Int64, notices: [String], restorable: [URL: URL], restorableIdentities: [URL: DeletionService.FileIdentity])
 }
 
 private extension Phase {
@@ -144,7 +144,7 @@ struct ContentView: View {
             case .deleting(let target, let bridge):
                 DeleteProgressView(target: target, bridge: bridge)
 
-            case .done(let target, let trashed, let failed, let movedBytes, let notices, let restorable):
+            case .done(let target, let trashed, let failed, let movedBytes, let notices, let restorable, let restorableIdentities):
                 DoneView(
                     target: target,
                     trashed: trashed,
@@ -152,6 +152,7 @@ struct ContentView: View {
                     trashedBytes: movedBytes,
                     notices: notices,
                     restorable: restorable,
+                    restorableIdentities: restorableIdentities,
                     nextQueuedAppName: appQueue.first?.deletingPathExtension().lastPathComponent,
                     queuedCount: appQueue.count,
                     onNextQueued: { advanceQueue() },
@@ -361,7 +362,8 @@ struct ContentView: View {
                     failed: outcome.failed,
                     trashedBytes: movedBytes,
                     notices: outcome.notices,
-                    restorable: outcome.restorable
+                    restorable: outcome.restorable,
+                    restorableIdentities: outcome.restorableIdentities
                 )
             }
         }
@@ -585,6 +587,8 @@ private struct DoneView: View {
     let trashedBytes: Int64
     let notices: [String]
     let restorable: [URL: URL]
+    // RFO2: Verified Trash-destination identities forwarded to Undo.
+    let restorableIdentities: [URL: DeletionService.FileIdentity]
     var nextQueuedAppName: String? = nil
     var queuedCount: Int = 0
     var onNextQueued: (() -> Void)? = nil
@@ -635,7 +639,7 @@ private struct DoneView: View {
 
     private func undo() {
         undoIcon = trashedAppURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
-        let result = DeletionService.restore(restorable)
+        let result = DeletionService.restore(restorable, expectedIdentities: restorableIdentities)
         let finish = {
             undoFailures = result.failed
             undoMessage = "\(result.restored.count) of \(restorable.count) items restored to their original locations." + (result.failed.isEmpty ? "" : " These couldn't be restored:")

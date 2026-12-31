@@ -58,7 +58,7 @@ flowchart TD
 
 **RFO2 —** `AppTarget` holds the selected URL and identity metadata. Embedded helper IDs and application groups come from the bundle and code signature. The signing team is recorded, but the current matcher does not use a shared signing team to authorize selecting another file.
 
-**RFO2 —** `MatchEngine.Evidence` separates the explanation from the initial checkbox suggestion. Known app/helper identifiers are stronger evidence. A shared app group or a display-name match needs user review. The scanner then combines that evidence with the location and scope to build `RelatedFile` rows. Matching is a heuristic, not a guarantee of exclusive ownership.
+**RFO2 —** `MatchEngine.Evidence` separates the explanation from the initial checkbox suggestion. Known app/helper identifiers are stronger evidence. A shared app group or any display-name match (including exact app-name matches inside app-data drawers) stays unchecked for manual user review. The scanner then combines that evidence with the location and scope to build `RelatedFile` rows and captures each item's `lstat`-based `reviewedIdentity`. Matching is a heuristic, not a guarantee of exclusive ownership.
 
 **RFO2 —** `ReviewView` copies `ScanResult.files` into local `State`. Checkboxes modify that local copy. A `DeletionSelection` captures the rows for one confirmation sheet, so the displayed count and submitted selection come from the same snapshot. Returning from confirmation preserves the review list.
 
@@ -74,7 +74,7 @@ flowchart TD
 
 **RFO2 —** `InternalDrivePolicy` accepts only the internal startup volume and its APFS Data counterpart. It checks the supplied path, its resolved location and its volume identity. Enumeration checks volume identity again because a mounted directory can sit inside an otherwise eligible root. The same boundary applies to discovery, sizing and removal.
 
-**RFO2 —** `RemovalPolicy` prevents moving broad shared folders, Chuckit itself, its containing folders and unsafe redirected paths. The policy is checked during candidate discovery and again before each removal attempt. A result found earlier is not an enduring authorization: files and paths can change during review or an operating-system prompt.
+**RFO2 —** `RemovalPolicy` prevents moving broad shared folders, Chuckit itself, its containing folders and unsafe redirected paths. The policy is checked during candidate discovery and again before each removal attempt. `DeletionService` also compares each item's current `lstat` identity (device, inode, and file type) against `reviewedIdentity` before stopping launch jobs or moving it to Trash, and verifies the recorded Trash destination identity (`restorableIdentities`) before Undo restores an item. A result found earlier is not an enduring authorization: files and paths can change during review or an operating-system prompt.
 
 **RFO2 —** The service politely asks the app and known helpers to quit, waits briefly, and stops if they remain running. A selected directory covers its children, so overlapping selections are collapsed. Selected leftovers move before the main app. If a selected leftover fails, the main app is kept; already successful moves remain in Trash.
 

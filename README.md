@@ -13,7 +13,7 @@ Drag one or more apps onto the can (or straight onto chuckit's Dock icon) and ch
 ## Highlights
 
 - **100% offline & zero telemetry:** No analytics SDKs, no network calls, no tracking.
-- **Evidence-first review:** Verified app/helper identifier matches come pre-selected; name-only matches and shared app groups stay unchecked for your review.
+- **Evidence-first review:** Verified app/helper identifier matches come pre-selected; name-only matches (including exact app-name folders and files) and shared app groups stay unchecked for your review.
 - **Fast or cautious, your choice:** Keep the per-attempt confirmation sheet on by default, or enable optional **Quick Chuck** (clearly badged when active) for 1-click moves to recoverable Trash.
 - **Multi-app queue & Dock drop:** Drop multiple `.app` bundles onto the window or Dock icon to step through them in sequence.
 - **4 Studio Themes:** Switch between Classic Studio, Midnight Alley (Dark Mode), Warm Paper, and Mint Clean from the toolbar or App menu.

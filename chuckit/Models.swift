@@ -88,6 +88,8 @@ struct RelatedFile: Identifiable, Hashable {
     var isSelected: Bool = true
     var evidence: String = "App-specific file"
     var confidence: MatchConfidence = .verified
+    // RFO2: Filesystem identity captured at scan time to block TOCTOU swaps before Trash.
+    var reviewedIdentity: DeletionService.FileIdentity? = nil
 
     var displayName: String { url.lastPathComponent }
 
